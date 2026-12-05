@@ -13,7 +13,7 @@ let v = view(clone(), T15);
 eq("TD-02 週の表示", [v.header, v.sub, v.canNext], ["11/9（月）〜11/15（日）", "今日までの7日間", false]);
 eq("TD-03 移動の範囲", [view(clone(), T15, S(2026, 10, 26)).header, view(clone(), T15, S(2026, 10, 26)).canPrev, v.canPrev], ["10/26（月）〜11/1（日）", false, true]);
 eq("TD-04 記録日 3:30", C.recordDay(new Date(2026, 10, 16, 3, 30)), T15);
-eq("TD-05 タスク", [v.task.total, v.task.cmp, v.task.perDay, v.task.remaining], [9, "先週の同じ曜日まで 12件", [1, 2, 3, 0, 1, 2, 0], { n: 21, today: 2 }]);
+eq("TD-05 タスク", [v.task.total, v.task.cmp, v.task.perDay, v.task.remaining], [9, "先週の同じ曜日まで 12件", [1, 2, 3, 0, 1, 2, 0], { n: 25, today: 2 }]);
 let v12 = view(clone(), T12);
 eq("TD-06 タスク（木）", [v12.task.total, v12.task.cmp, v12.task.perDay], [6, "先週の同じ曜日まで 8件", [1, 2, 3, 0, null, null, null]]);
 eq("TD-07 習慣", [v.habit.days, v.habit.rate, v.habit.cmp, v.habit.rows.map((r) => r.name + ":" + r.cells.join(""))],
@@ -47,7 +47,7 @@ r = clone(); r.goals = r.goals.filter((g) => g[1] !== "予定");
 eq("TD-17 予定", [v17.plan.map((p) => p.date + " " + p.name), view(r, T15).plan], [["2026/12/24（木） 予定2", "2027/03/31（水） 予定3", "2027/12/31（金） アプリ Ver3 完成"], null]);
 r = clone(); r.daily[r.daily.findIndex((x) => x[0] === S(2026, 11, 15))][3] = 3.0;
 eq("TD-19 距離を足して読み直す", goal(view(r, T15), "ランニング").valueText, "24.2km");
-r = clone(); r.tasks.push(["テスト", "", "未完了", S(2026, 11, 12)]);
+r = clone(); r.tasks.push(["テスト", "", "", S(2026, 11, 12)]);
 let v25 = view(r, T15);
 eq("TD-25 完了日だけで完了", [v25.task.perDay[3], v25.task.total], [1, 10]);
 r = clone(); delete r.goals;
@@ -55,6 +55,26 @@ eq("TD-26 シートがない", C.buildModel(r).missing, ["目標"]);
 // 実装で見つけた境界：値がまだない列でも目標は誤りにしない
 r = clone(); r.daily.forEach((x, i) => { if (i > 0 && x.length > 3) x[3] = ""; });
 eq("追加 空の列の合計目標", [goal(view(r, T15), "ランニング").error, goal(view(r, T15), "ランニング").valueText], [undefined, "0.0km"]);
+// タスクのページ（S-D02、DR-SPEC-002 2.3）
+const tl = (raw, today, f) => C.taskList(C.buildModel(raw), today, f);
+let a28 = tl(clone(), T15, "all"), t28 = tl(clone(), T15, "today");
+eq("TD-28 フィルタ（★今日やる・すべて）", [t28.items.map((x) => x.name), a28.items.length, a28.items.filter((x) => x.star).length], [["寝袋買う", "ランニング用ライト"], 25, 2]);
+eq("TD-29 すべての並び（★→空欄→保留、期限の近い順）", a28.items.slice(0, 5).map((x) => x.name).concat(a28.items.slice(-1).map((x) => x.name)),
+  ["寝袋買う", "ランニング用ライト", "ICLの電話", "キャンプの予約", "https://www.youtube.com/watch?v=jh436_zO1EI", "OKオンライン来週頭とか、週末とか。土夜とか。牛乳、ヨーグルト、チーズ、粉チーズ、冷凍餃子"]);
+eq("TD-30 カードの補足（分類・期限・備考）", [t28.items[0].meta, a28.items[2].meta, a28.items[2].overdue, a28.items.find((x) => x.name === "LOEWE 001EDP").meta],
+  ["おかいもの · 期限 今日 · 備考: ナンガかモンベル。−5℃まで", "未分類 · 期限切れ 11/13（金）", true, "未分類 · 保留"]);
+let c30 = tl(clone(), T15, "cat:おかいもの");
+eq("TD-31 分類のチップと絞り込み", [a28.cats, c30.items.map((x) => x.name)], [["おかいもの"], ["寝袋買う", "双眼鏡買う", "むじるしのリネンのシャツよさそう。"]]);
+r = clone(); r.tasks.push(["今日終えたタスク", "", "今日やる", S(2026, 11, 15)], ["", "", "今日やる"], ["期限が文字", "", "", "", "来週"]);
+let d32 = tl(r, T15, "today"), m32 = C.buildModel(r);
+eq("TD-32 今日完了は灰色で残る・名前なしは出ない・読めない期限", [d32.items.map((x) => x.name + (x.done ? "（完了）" : "")), d32.items[2].meta, m32.remaining, m32.unreadable.map((u) => u.header + u.row)],
+  [["寝袋買う", "ランニング用ライト", "今日終えたタスク（完了）"], "完了: 2026/11/15", 26, ["期限" + r.tasks.length]]);
+eq("TD-33 AIに渡す文章", [C.aiPrompt(t28.items[0], "advice").split("\n")[0], C.aiPrompt(t28.items[0], "split").startsWith("次のタスクを、15分ずつで終わる具体的な手順に分解"), C.aiPrompt(t28.items[0], "split").split("\n").slice(2),
+  C.aiPrompt({ name: "a", cat: "", due: null, memo: "あ".repeat(600) }, "advice").split("\n").pop().length],
+  ["次のタスクを進めたいです。進め方のアドバイスと、まずやるべき次のアクションを教えてください。", true, ["タスク：寝袋買う", "分類：おかいもの", "期限：2026/11/15（日）", "メモ：ナンガかモンベル。−5℃まで"], 3 + 500 + 1]);
+let mc = C.buildModel(clone());
+eq("TD-34 書き込む値（列・日付・新しい行）", [C.colLetter(mc.taskCols.done), C.colLetter(mc.taskCols.state), C.colLetter(26), C.sheetDate(S(2026, 12, 5)), C.newTaskRow(mc.taskCols, "新しいタスク", "おかいもの", true), C.newTaskRow(mc.taskCols, "b", "", false)],
+  ["D", "C", "AA", "2026/12/05", ["新しいタスク", "おかいもの", "今日やる", "", "", ""], ["b", "", "", "", "", ""]]);
 // 列の順番を入れ替えても同じ（TV-01）
 r = clone(); const swap = (a, b2) => r.daily.forEach((x) => { while (x.length <= Math.max(a, b2)) x.push(""); [x[a], x[b2]] = [x[b2], x[a]]; });
 swap(r.daily[0].indexOf("ボルダ"), r.daily[0].indexOf("お酒禁止"));

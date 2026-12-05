@@ -93,18 +93,33 @@
       days.set(s, rec);
     });
 
-    // タスク
+    // タスク（3.3）：完了は完了日だけで決める。状態は「今日やる」「保留」か空欄
     const tHead = (raw.tasks[0] || []).map((h) => String(h ?? "").trim());
-    const cDone = tHead.indexOf("完了日"), cState = tHead.indexOf("状態");
+    const ti = (n, d) => (tHead.indexOf(n) >= 0 ? tHead.indexOf(n) : d);
+    const cName = ti("タスク名", 0), cCat = ti("分類", -1), cState = ti("状態", -1), cDone = ti("完了日", -1), cDue = ti("期限", -1), cMemo = ti("メモ", -1);
+    const cell = (r, c) => (c < 0 ? undefined : r[c]);
+    const text = (r, c) => String(cell(r, c) ?? "").trim();
     const doneDates = [];
-    let remaining = 0, todayDo = 0;
+    const doneTasks = []; // 完了日のある行（S-D02 で今日完了したものを灰色で残す）
+    const openTasks = []; // 残っているタスク：タスク名があり、完了日がない行（2.2 I-06）
     raw.tasks.slice(1).forEach((r, i) => {
       if (!r || r.every(isBlank)) return;
-      const v = r[cDone], st = String(r[cState] ?? "").trim();
-      if (isBlank(v)) { if (st === "未完了" || st === "今日やる") { remaining++; if (st === "今日やる") todayDo++; } return; }
-      const s = parseDate(v);
-      if (s === null) unreadable.push({ sheet: "タスク", row: i + 2, header: "完了日" }); else doneDates.push(s);
+      const row = i + 2, v = cell(r, cDone);
+      if (!isBlank(v)) {
+        const s = parseDate(v);
+        if (s === null) unreadable.push({ sheet: "タスク", row, header: "完了日" });
+        else { doneDates.push(s); const nm = text(r, cName); if (nm) doneTasks.push({ row, name: nm, cat: text(r, cCat), state: text(r, cState), due: null, memo: text(r, cMemo), done: s }); }
+        return;
+      }
+      const name = text(r, cName);
+      if (!name) return;
+      const st = text(r, cState);
+      const dv = cell(r, cDue);
+      let due = null;
+      if (!isBlank(dv)) { due = parseDate(dv); if (due === null) unreadable.push({ sheet: "タスク", row, header: "期限" }); }
+      openTasks.push({ row, name, cat: text(r, cCat), state: st === "今日やる" || st === "保留" ? st : "", due, memo: text(r, cMemo) });
     });
+    const remaining = openTasks.length, todayDo = openTasks.filter((t) => t.state === "今日やる").length;
 
     // 目標
     const gHead = (raw.goals[0] || []).map((h) => String(h ?? "").trim());
@@ -118,7 +133,8 @@
       g.error = goalError(g, cols);
       goals.push(g);
     });
-    return { cols, days, firstDate, doneDates, remaining, todayDo, goals, unreadable };
+    const taskCols = { name: cName, cat: cCat, state: cState, done: cDone, width: Math.max(tHead.length, 1) };
+    return { cols, days, firstDate, doneDates, remaining, todayDo, openTasks, doneTasks, taskCols, goals, unreadable };
   }
 
   /** 3.6 の確認。誤りがなければ null、あれば MD-05 の理由 */
@@ -225,6 +241,53 @@
     return card;
   }
 
-  const api = { DOW, serialFromYMD, ymdFromSerial, dowIndex, weekStart, recordDay, parseDate, buildModel, weekView, fmtMD, fmtYMD, round1 };
+  // ---------- タスクのページ（S-D02） ----------
+  /** フィルタ（"today"＝★今日やる、"all"＝すべて、"cat:〈分類〉"）で絞ったタスクの一覧。
+   * 並び：★今日やる → 状態が空欄 → 保留、その中は期限の近い順（期限なしは後ろ）→ 行の順。
+   * 今日完了したタスクは、完了を取り消せるように最後に灰色で残す */
+  function taskList(model, today, filter) {
+    const rank = { "今日やる": 0, "": 1, "保留": 2 };
+    const match = (t) => filter === "today" ? t.state === "今日やる" : filter && filter.startsWith("cat:") ? t.cat === filter.slice(4) : true;
+    const meta = (t) => {
+      const m = [t.cat || "未分類"];
+      if (t.state === "保留") m.push("保留");
+      if (t.due !== null && t.due !== undefined) m.push(t.due === today ? "期限 今日" : t.due < today ? `期限切れ ${fmtMD(t.due)}` : `期限 ${fmtMD(t.due)}`);
+      if (t.memo) { const first = t.memo.split(/\r?\n/).find((x) => x.trim()) || ""; m.push(`備考: ${first.length > 30 ? first.slice(0, 30) + "…" : first}`); }
+      return m.join(" · ");
+    };
+    const open = model.openTasks.filter(match)
+      .sort((a, b) => rank[a.state] - rank[b.state] || (a.due ?? Infinity) - (b.due ?? Infinity) || a.row - b.row)
+      .map((t) => ({ row: t.row, name: t.name, cat: t.cat, memo: t.memo, due: t.due, star: t.state === "今日やる", done: false, overdue: t.due !== null && t.due < today, meta: meta(t) }));
+    const done = model.doneTasks.filter((t) => t.done === today && match(t)).sort((a, b) => a.row - b.row)
+      .map((t) => ({ row: t.row, name: t.name, cat: t.cat, memo: t.memo, due: null, star: t.state === "今日やる", done: true, overdue: false, meta: `完了: ${fmtYMD(t.done).replace(/（.）/, "")}` }));
+    const cats = [];
+    model.openTasks.forEach((t) => { if (t.cat && !cats.includes(t.cat)) cats.push(t.cat); });
+    return { items: open.concat(done), cats, todayDo: model.todayDo, remaining: model.remaining };
+  }
+  /** 「アドバイスをもらう」「タスクを分解する」で Claude に渡す文章。メモは500字まで */
+  function aiPrompt(t, kind) {
+    const ask = kind === "split"
+      ? "次のタスクを、15分ずつで終わる具体的な手順に分解してください。最初にやる1つ目をはっきりさせてください。"
+      : "次のタスクを進めたいです。進め方のアドバイスと、まずやるべき次のアクションを教えてください。";
+    const lines = [ask, "", `タスク：${t.name}`];
+    if (t.cat) lines.push(`分類：${t.cat}`);
+    if (t.due !== null && t.due !== undefined) lines.push(`期限：${fmtYMD(t.due)}`);
+    if (t.memo) lines.push(`メモ：${t.memo.length > 500 ? t.memo.slice(0, 500) + "…" : t.memo}`);
+    return lines.join("\n");
+  }
+  /** シートに書く日付の文字（例：2026/12/05）。USER_ENTERED で日付として入る */
+  const sheetDate = (s) => { const c = ymdFromSerial(s); return `${c.y}/${String(c.m).padStart(2, "0")}/${String(c.d).padStart(2, "0")}`; };
+  /** 列の番号（0 から）を A1 表記の列名に */
+  const colLetter = (i) => { let s = ""; i += 1; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  /** 新しいタスクの1行（見出しの並びに合わせる） */
+  function newTaskRow(cols, name, cat, star) {
+    const r = new Array(cols.width).fill("");
+    r[cols.name] = name;
+    if (cols.cat >= 0 && cat) r[cols.cat] = cat;
+    if (cols.state >= 0 && star) r[cols.state] = "今日やる";
+    return r;
+  }
+
+  const api = { DOW, serialFromYMD, ymdFromSerial, dowIndex, weekStart, recordDay, parseDate, buildModel, weekView, taskList, aiPrompt, sheetDate, colLetter, newTaskRow, fmtMD, fmtYMD, round1 };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.DRCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

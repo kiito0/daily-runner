@@ -1,4 +1,4 @@
-/* Daily Runner Ver1 振り返り：画面・読み込み・Google 接続（DR-SPEC-002 2.0 の第2章・5章） */
+/* Daily Runner Ver1 振り返り・タスク：画面・読み込み・Google 接続（DR-SPEC-002 2.3 の第2章・5章） */
 (function () {
   "use strict";
   const C = window.DRCore;
@@ -9,7 +9,10 @@
   const RANGES = ["'毎日の記録'!A1:ZZ", "'タスク'!A1:F", "'目標'!A1:G"];
   const SCOPE = "https://www.googleapis.com/auth/drive.file";
 
-  const state = { raw: null, model: null, loadedAt: null, ws: null, error: null, needReconnect: false, loading: false };
+  const state = { raw: null, model: null, loadedAt: null, ws: null, error: null, needReconnect: false, loading: false, page: pageFromHash(), filter: "today", sel: null, busy: false, adding: false };
+  /** 表示するページ：#review（振り返り S-D01）か #tasks（タスク S-D02） */
+  function pageFromHash() { return location.hash === "#tasks" ? "tasks" : "review"; }
+  const PAGES = ["review", "tasks"];
 
   // ---------- 今日（テスト用に ?today=2026-11-15 で固定できる） ----------
   function today() {
@@ -60,19 +63,30 @@
           .build().setVisible(true);
       });
     },
-    async api(path) {
-      const r = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + path, { headers: { Authorization: "Bearer " + this.token } });
+    async api(path, method, body) {
+      const opt = { method: method || "GET", headers: { Authorization: "Bearer " + this.token } };
+      if (body) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+      const r = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + path, opt);
       if (r.status === 401) { this.token = null; sessionStorage.removeItem("dr_token"); const e = new Error("auth"); e.auth = true; throw e; }
       if (!r.ok) { const e = new Error("http " + r.status); e.status = r.status; throw e; }
       return r.json();
     },
   };
 
+  /** 「スプレッドシートを開く」で使うシートの ID（gid）を保存する（毎日の記録・タスク） */
+  async function saveGids(id) {
+    const meta = await g.api(`${id}?fields=sheets.properties(sheetId,title)`);
+    const gidOf = (t) => { const s = meta.sheets.find((x) => x.properties.title === t); return s ? String(s.properties.sheetId) : null; };
+    if (gidOf("毎日の記録") !== null) ls.set("dr_gid", gidOf("毎日の記録"));
+    if (gidOf("タスク") !== null) ls.set("dr_gid_tasks", gidOf("タスク"));
+  }
+
   /** 3つのシートを1回で読む（2.1）。シートがないときは MD-07 用に名前を返す */
   async function fetchRaw() {
     if (DEMO) return JSON.parse(JSON.stringify(window.DR_DEMO));
     const id = ls.get("dr_sheet");
     const q = RANGES.map((r) => "ranges=" + encodeURIComponent(r)).join("&");
+    if (ls.get("dr_gid_tasks") === null) await saveGids(id).catch(() => {}); // 2.3 版より前に設定した端末だけ、1回だけ取る
     try {
       const j = await g.api(`${id}/values:batchGet?${q}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
       const v = j.valueRanges.map((x) => x.values || []);
@@ -113,6 +127,19 @@
     refresh: "M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z",
     chevron_left: "M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z",
     chevron_right: "M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
+    paw: "M4.5 9.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm4.5-4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm4.5 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm-2.66 4.36c-.87-1.02-1.6-1.89-2.48-2.91-.46-.54-1.05-1.08-1.75-1.32-.11-.04-.22-.07-.33-.09-.25-.04-.52-.04-.78-.04s-.53 0-.79.05c-.11.02-.22.05-.33.09-.7.24-1.28.78-1.75 1.32-.87 1.02-1.6 1.89-2.48 2.91-1.31 1.31-2.92 2.76-2.62 4.79.29 1.02 1.02 2.03 2.33 2.32.73.15 3.06-.44 5.54-.44h.18c2.48 0 4.81.58 5.54.44 1.31-.29 2.04-1.31 2.33-2.32.31-2.04-1.3-3.49-2.61-4.8z",
+    bar_chart: "M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z",
+    checklist: "M22 7h-9v2h9V7zm0 8h-9v2h9v-2zM5.54 11 2 7.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 11zm0 8L2 15.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 19z",
+    event_available: "M16.53 11.06 15.47 10l-4.88 4.88-2.12-2.12-1.06 1.06L10.59 17l5.94-5.94zM19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z",
+    star: "M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
+    star_border: "m22 9.24-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z",
+    check: "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
+    add: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+    table: "M3 3v18h18V3H3zm8 16H5v-6h6v6zm0-8H5V5h6v6zm8 8h-6v-6h6v6zm0-8h-6V5h6v6z",
+    sparkle: "M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z",
+    swap: "M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z",
+    open_in_new: "M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z",
+    forum: "M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z",
     login: "M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5-5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8v14z",
   };
   const icon = (n) => `<svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
@@ -120,29 +147,143 @@
 
   function render() {
     if (!DEMO && !ls.get("dr_sheet")) return renderSetup();
-    const m = state.model;
-    const top = `<div class="top"><h1>振り返り</h1><button class="ib" id="bRefresh" ${state.loading ? "disabled" : ""}>${icon("refresh")}${state.loading ? "読み込み中" : "最新にする"}</button></div>`;
+    const m = state.model, tasks = state.page === "tasks";
+    // 共通の上部（画面イメージ：🐾 DailyRunner、ページの位置、スワイプの案内）と下部のナビ
+    const head = `<header class="hd"><h1>${icon("paw")}DailyRunner</h1><button class="ib" id="bRefresh" ${state.loading ? "disabled" : ""}>${icon("refresh")}${state.loading ? "読み込み中" : "最新にする"}</button></header>`
+      + `<div class="dots" aria-hidden="true"><span class="${tasks ? "" : "on"}"></span><span class="${tasks ? "on" : ""}"></span><span></span></div>`
+      + `<div class="hint">${icon("swap")}スワイプでページ切替</div>`;
+    const nav = `<nav class="bnav">${[["review", "振り返り", "bar_chart"], ["tasks", "タスク", "checklist"]].map(([p, t, ic]) => `<button data-page="${p}" class="${state.page === p ? "on" : ""}" aria-current="${state.page === p ? "page" : "false"}">${icon(ic)}${t}</button>`).join("")}<button disabled title="Ver2 以降">${icon("event_available")}習慣</button></nav>`;
     if (!m) { // まだ一度も読み込めていない：カードの枠だけを出す
       const msg = state.needReconnect ? reconnectBanner() : state.error ? `<div class="banner">スプレッドシートを読み込めませんでした。通信を確かめて「最新にする」を押してください</div>` : "";
-      $app.innerHTML = top + msg + `<div class="card skel"></div><div class="card skel"></div><div class="card skel"></div>`;
+      $app.innerHTML = head + msg + `<div class="card skel"></div><div class="card skel"></div><div class="card skel"></div>` + nav;
       return bind();
     }
     if (m.missing) {
-      $app.innerHTML = top + `<div class="center">「${esc(m.missing[0])}」シートが見つかりません。スプレッドシート「Daily Runner データ」を確かめてください<br><button class="btn sec" id="bOpen">スプレッドシートを開く</button></div>`;
+      $app.innerHTML = head + `<div class="center">「${esc(m.missing[0])}」シートが見つかりません。スプレッドシート「Daily Runner データ」を確かめてください<br><button class="btn sec" id="bOpen">スプレッドシートを開く</button></div>` + nav;
       return bind();
     }
-    const v = C.weekView(m, state.ws, today());
-    let h = top;
-    h += `<div class="nav"><button id="bPrev" ${v.canPrev ? "" : "disabled"}>${icon("chevron_left")}前の週</button><div class="wk">${v.header}${v.sub ? `<small>${v.sub}</small>` : ""}</div><button id="bNext" ${v.canNext ? "" : "disabled"}>次の週${icon("chevron_right")}</button></div>`;
-    if (state.needReconnect) h += reconnectBanner();
-    if (state.error) h += `<div class="banner">スプレッドシートを読み込めませんでした。${fmtLoaded(state.loadedAt)}に読み込んだ内容を表示しています</div>`;
-    if (v.unreadable) { const f = v.unreadable.first; h += `<div class="banner">読めない値が ${v.unreadable.count}件 あります。スプレッドシートで確かめてください（${esc(f.sheet)} ${f.row}行目 ${esc(f.header)}${v.unreadable.count > 1 ? " ほか" : ""}）</div>`; }
-    h += taskCard(v.task) + habitCard(v.habit) + v.goals.map(goalCard).join("") + (v.plan ? planCard(v.plan) : "");
-    h += `<div class="foot">${state.loadedAt ? fmtLoaded(state.loadedAt) + " に読み込み" : ""}${DEMO ? "（入力例）" : ""}</div>`;
-    h += `<button class="open" id="bOpen">スプレッドシートを開く</button>`;
+    let banners = "";
+    if (state.needReconnect) banners += reconnectBanner();
+    if (state.error) banners += `<div class="banner">スプレッドシートを読み込めませんでした。${fmtLoaded(state.loadedAt)}に読み込んだ内容を表示しています</div>`;
+    if (state.writeError) banners += `<div class="banner">${esc(state.writeError)}</div>`;
+    if (m.unreadable.length) { const f = m.unreadable[0], n = m.unreadable.length; banners += `<div class="banner">読めない値が ${n}件 あります。スプレッドシートで確かめてください（${esc(f.sheet)} ${f.row}行目 ${esc(f.header)}${n > 1 ? " ほか" : ""}）</div>`; }
+    const foot = `<div class="foot">${state.loadedAt ? fmtLoaded(state.loadedAt) + " に読み込み" : ""}${DEMO ? "（入力例）" : ""}</div>`;
+    let h = head;
+    if (tasks) {
+      h += banners + taskPage() + foot;
+    } else {
+      const v = C.weekView(m, state.ws, today());
+      h += `<div class="nav"><button id="bPrev" ${v.canPrev ? "" : "disabled"}>${icon("chevron_left")}前の週</button><div class="wk">${v.header}${v.sub ? `<small>${v.sub}</small>` : ""}</div><button id="bNext" ${v.canNext ? "" : "disabled"}>次の週${icon("chevron_right")}</button></div>`;
+      h += banners;
+      h += taskCard(v.task) + habitCard(v.habit) + v.goals.map(goalCard).join("") + (v.plan ? planCard(v.plan) : "");
+      h += foot + `<button class="open" id="bOpen">スプレッドシートを開く</button>`;
+    }
+    h += nav;
     $app.innerHTML = h;
     bind();
   }
+
+  // ---------- タスクのページ（S-D02。2026/12/01 の画面イメージ） ----------
+  const linkify = (s) => esc(s).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40)}${u.length > 48 ? "…" : ""}</a>`);
+  function currentList() { return C.taskList(state.model, today(), state.filter); }
+  function taskPage() {
+    const L = currentList();
+    if (state.filter.startsWith("cat:") && !L.cats.includes(state.filter.slice(4))) { state.filter = "all"; return taskPage(); }
+    const chips = [["today", "★ 今日やる"], ["all", "すべて"]].concat(L.cats.map((c) => ["cat:" + c, c]));
+    let h = `<div class="chips" role="tablist">${chips.map(([f, t]) => `<button class="chip ${state.filter === f ? "on" : ""}" data-filter="${esc(f)}" aria-pressed="${state.filter === f}">${esc(t)}</button>`).join("")}</div>`;
+    const openItems = L.items.filter((x) => !x.done);
+    if (state.sel === null || !openItems.some((x) => x.row === state.sel)) state.sel = openItems.length ? openItems[0].row : null;
+    if (L.items.length) h += L.items.map(taskRow).join("");
+    else h += `<div class="empty tk-empty">${state.filter === "today" ? "★をつけたタスクがここに出ます。「すべて」から★を押して、今日やるタスクを選んでください" : "タスクはありません"}</div>`;
+    h += `<button class="sheet-link" id="bOpenTasks">${icon("table")}スプレッドシートで開く${icon("open_in_new")}</button>`;
+    h += aiPanel(openItems.find((x) => x.row === state.sel));
+    h += `<button class="fab" id="bAdd" aria-label="タスク追加">${icon("add")}</button>`;
+    if (state.adding) h += addSheet();
+    return h;
+  }
+  function taskRow(x) {
+    const sel = !x.done && x.row === state.sel;
+    return `<article class="tk ${x.done ? "done" : ""} ${sel ? "sel" : ""}" data-sel="${x.done ? "" : x.row}">`
+      + `<button class="chk ${x.done ? "on" : ""}" data-done="${x.row}" aria-label="${x.done ? "完了を取り消す" : "完了にする"}" ${state.busy ? "disabled" : ""}>${x.done ? icon("check") : ""}</button>`
+      + `<div class="tk-c"><p class="tk-n">${linkify(x.name)}</p><p class="tk-m ${x.overdue ? "od" : ""}">${esc(x.meta)}</p></div>`
+      + (x.done ? `<span class="star-sp"></span>` : `<button class="star ${x.star ? "on" : ""}" data-star="${x.row}" aria-label="${x.star ? "今日やるを外す" : "今日やるにする"}" aria-pressed="${x.star}" ${state.busy ? "disabled" : ""}>${icon(x.star ? "star" : "star_border")}</button>`)
+      + `</article>`;
+  }
+  function aiPanel(x) {
+    const body = x
+      ? `<div class="ai-sug"><div class="label">相談するタスク（カードを押して選ぶ）</div>「${esc(x.name)}」${x.memo ? `<div class="ai-memo">${esc(x.memo.length > 80 ? x.memo.slice(0, 80) + "…" : x.memo)}</div>` : ""}</div>`
+        + `<div class="ai-acts"><button class="ai-btn pri" data-ai="advice">アドバイスをもらう ↗</button><button class="ai-btn" data-ai="split">タスクを分解する ↗</button></div>`
+      : `<div class="ai-sug">相談できるタスクがありません</div>`;
+    return `<section class="ai"><div class="ai-h"><div class="ai-i">${icon("sparkle")}</div><div><p class="ai-t">タスク消化フォローアップ</p><p class="ai-s">AIがタスクの進め方をサポート</p></div></div>${body}</section>`;
+  }
+  function addSheet() {
+    const cat = state.filter.startsWith("cat:") ? state.filter.slice(4) : "";
+    return `<div class="sheet-bg" id="bAddClose"></div><form class="sheet" id="fAdd"><h2>タスクを追加</h2>`
+      + `<input id="iName" type="text" placeholder="タスク名" autocomplete="off" required>`
+      + `<input id="iCat" type="text" placeholder="分類（なくてよい）" value="${esc(cat)}" autocomplete="off">`
+      + `<label class="ck"><input id="iStar" type="checkbox" ${state.filter === "today" ? "checked" : ""}>★ 今日やる</label>`
+      + `<div class="sheet-b"><button type="button" class="btn sec" id="bAddCancel">やめる</button><button type="submit" class="btn" ${state.busy ? "disabled" : ""}>追加</button></div></form>`;
+  }
+  function askAI(kind) {
+    const x = currentList().items.find((t) => t.row === state.sel && !t.done);
+    if (x) window.open("https://claude.ai/new?q=" + encodeURIComponent(C.aiPrompt(x, kind)), "_blank", "noopener");
+  }
+
+  // ---------- タスクの書き込み（完了日・状態・追加） ----------
+  /** 端末の内容を先に変えて表示し、スプレッドシートに書く。書く前に、その行のタスク名が変わっていないか確かめる */
+  async function writeTask(row, colKey, value, expectName) {
+    const m = state.model, col = m.taskCols[colKey];
+    if (col < 0) { state.writeError = `タスクシートに「${{ done: "完了日", state: "状態" }[colKey]}」の列がありません`; return render(); }
+    const r = state.raw.tasks[row - 1] || (state.raw.tasks[row - 1] = []);
+    while (r.length <= col) r.push("");
+    const before = r[col];
+    r[col] = colKey === "done" && value ? today() : value; // 端末の内容は通し番号で持つ
+    state.writeError = null; refreshModel(); render();
+    if (DEMO) return;
+    if (!g.valid()) { r[col] = before; refreshModel(); state.needReconnect = true; state.writeError = "Google への接続が切れたため、スプレッドシートに書き込めませんでした。接続してからもう一度押してください"; return render(); }
+    state.busy = true; render();
+    try {
+      const id = ls.get("dr_sheet"), name = C.colLetter(m.taskCols.name);
+      const cur = await g.api(`${id}/values/${encodeURIComponent(`'タスク'!${name}${row}`)}`);
+      const now = String(((cur.values || [[]])[0] || [])[0] ?? "").trim();
+      if (now !== expectName) { state.writeError = "スプレッドシートの行が動いていたため、書き込みませんでした。読み込み直したので、もう一度押してください"; state.busy = false; return load(); }
+      await g.api(`${id}/values/${encodeURIComponent(`'タスク'!${C.colLetter(col)}${row}`)}?valueInputOption=USER_ENTERED`, "PUT", { values: [[colKey === "done" && value ? C.sheetDate(today()) : value]] });
+      state.busy = false; load();
+    } catch (e) {
+      r[col] = before; refreshModel(); state.busy = false;
+      if (e.auth) state.needReconnect = true;
+      state.writeError = "スプレッドシートに書き込めませんでした。通信を確かめて、もう一度押してください";
+      render();
+    }
+  }
+  function findTask(row) { const m = state.model; return m.openTasks.find((t) => t.row === row) || m.doneTasks.find((t) => t.row === row); }
+  function toggleDone(row) {
+    const t = findTask(row); if (!t || state.busy) return;
+    const isDone = !!t.done; // 完了 → 取り消し（完了日を消す）、未完了 → 完了（今日の記録日を入れる）
+    writeTask(row, "done", isDone ? "" : "today", t.name);
+  }
+  function toggleStar(row) {
+    const t = findTask(row); if (!t || t.done || state.busy) return;
+    writeTask(row, "state", t.state === "今日やる" ? "" : "今日やる", t.name);
+  }
+  async function addTask(name, cat, star) {
+    const m = state.model, row = C.newTaskRow(m.taskCols, name, cat, star);
+    state.raw.tasks.push(row); state.adding = false; state.writeError = null; refreshModel(); render();
+    if (DEMO) return;
+    if (!g.valid()) { state.raw.tasks.pop(); refreshModel(); state.needReconnect = true; state.writeError = "Google への接続が切れたため、タスクを追加できませんでした。接続してからもう一度追加してください"; return render(); }
+    state.busy = true; render();
+    try {
+      const id = ls.get("dr_sheet");
+      await g.api(`${id}/values/${encodeURIComponent(`'タスク'!A1:${C.colLetter(m.taskCols.width - 1)}`)}:append?valueInputOption=USER_ENTERED&insertDataOption=OVERWRITE`, "POST", { values: [row] });
+      state.busy = false; load();
+    } catch (e) {
+      state.raw.tasks.pop(); refreshModel(); state.busy = false;
+      if (e.auth) state.needReconnect = true;
+      state.writeError = "タスクを追加できませんでした。通信を確かめて、もう一度追加してください";
+      render();
+    }
+  }
+
   function reconnectBanner() { return `<div class="banner">Google への接続が切れました。<button id="bReconnect">接続する</button></div>`; }
 
   function taskCard(t) {
@@ -185,9 +326,7 @@
         await g.connect(true);
         const id = await g.pick(); if (!id) return;
         ls.set("dr_sheet", id);
-        const meta = await g.api(`${id}?fields=sheets.properties(sheetId,title)`);
-        const s = meta.sheets.find((x) => x.properties.title === "毎日の記録");
-        if (s) ls.set("dr_gid", String(s.properties.sheetId));
+        await saveGids(id);
         render(); load();
       } catch (e) { alertBanner("ログインまたはファイルの選択ができませんでした。もう一度お試しください"); }
     };
@@ -197,11 +336,47 @@
 
   function bind() {
     const on = (id, fn) => { const e = document.getElementById(id); if (e) e.onclick = fn; };
-    on("bRefresh", () => load());
+    on("bRefresh", () => { state.writeError = null; load(); });
     on("bPrev", () => { state.ws -= 7; render(); });
     on("bNext", () => { state.ws += 7; render(); });
     on("bReconnect", async () => { try { await g.connect(false); state.needReconnect = false; load(); } catch { /* 閉じられた */ } });
     on("bOpen", () => openSheet());
+    on("bOpenTasks", () => openTaskSheet(null));
+    on("bAdd", () => { state.adding = true; render(); const i = document.getElementById("iName"); if (i) i.focus(); });
+    on("bAddClose", () => { state.adding = false; render(); });
+    on("bAddCancel", () => { state.adding = false; render(); });
+    const f = document.getElementById("fAdd");
+    if (f) f.onsubmit = (e) => { e.preventDefault(); const n = document.getElementById("iName").value.trim(); if (!n) return; addTask(n, document.getElementById("iCat").value.trim(), document.getElementById("iStar").checked); };
+    $app.querySelectorAll("[data-page]").forEach((b) => { b.onclick = () => goPage(b.dataset.page); });
+    $app.querySelectorAll("[data-filter]").forEach((b) => { b.onclick = () => { state.filter = b.dataset.filter; state.sel = null; render(); }; });
+    $app.querySelectorAll("[data-done]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); toggleDone(+b.dataset.done); }; });
+    $app.querySelectorAll("[data-star]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); toggleStar(+b.dataset.star); }; });
+    $app.querySelectorAll("[data-sel]").forEach((a) => { if (a.dataset.sel) a.onclick = (e) => { if (e.target.closest("a")) return; state.sel = +a.dataset.sel; render(); }; });
+    $app.querySelectorAll("[data-ai]").forEach((b) => { b.onclick = () => askAI(b.dataset.ai); });
+  }
+  /** ページを移る。URL の #review／#tasks を変え、戻るボタンでも戻れるようにする */
+  function goPage(p) {
+    if (!PAGES.includes(p) || p === state.page) return;
+    location.hash = p === "tasks" ? "#tasks" : "#review";
+  }
+  window.addEventListener("hashchange", () => { const p = pageFromHash(); if (p !== state.page) { state.page = p; render(); window.scrollTo(0, 0); } });
+  // 左右にスワイプしてページを移る（横の動きが縦より大きいときだけ）
+  let touch = null;
+  $app.addEventListener("touchstart", (e) => { if (state.adding) { touch = null; return; } const t = e.touches[0]; touch = { x: t.clientX, y: t.clientY }; }, { passive: true });
+  $app.addEventListener("touchend", (e) => {
+    if (!touch) return;
+    const t = e.changedTouches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y; touch = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const i = PAGES.indexOf(state.page) + (dx < 0 ? 1 : -1);
+    if (PAGES[i]) goPage(PAGES[i]);
+  }, { passive: true });
+  /** タスクシートの指定した行を開く（行がなければシートの先頭） */
+  function openTaskSheet(row) {
+    if (DEMO) { alertBanner("入力例ではスプレッドシートを開けません"); return; }
+    const id = ls.get("dr_sheet"), gid = ls.get("dr_gid_tasks");
+    let url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
+    if (gid !== null) url += `#gid=${gid}` + (row ? `&range=A${row}` : "");
+    window.open(url, "_blank", "noopener");
   }
   function openSheet() {
     if (DEMO) { alertBanner("入力例ではスプレッドシートを開けません"); return; }
