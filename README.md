@@ -12,6 +12,7 @@
 | config.js | Google Cloud の設定値（空のままだと入力例で動く） |
 | demo-data.js | 入力例（仕様書 9.1） |
 | sw.js / manifest.json / icons | PWA（ホーム画面への追加、通信がないときの起動） |
+| icons/src/face.svg・face.png / tools/make_icons.py | アイコンの原本（ハスキーの顔。Claudeのデザイン「ハスキーのアイコン案」の細筆サンプル6）と、そこからアイコン一式を作るスクリプト（`python tools/make_icons.py`） |
 | test.js | 集計ロジックの自動テスト（`node test.js`） |
 
 ## 手元で試す
