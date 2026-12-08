@@ -301,7 +301,7 @@
     const vals = points.map((p) => p.v).concat([target]);
     const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
     const y = (x) => 6 + (1 - (x - lo) / span) * 44, xx = (i) => 6 + i * (318 / 6);
-    return `<svg width="100%" height="56" viewBox="0 0 330 56" role="img" aria-label="その週の推移"><line x1="0" y1="${y(target)}" x2="330" y2="${y(target)}" stroke="#f2b84b" stroke-dasharray="4 4"/><polyline fill="none" stroke="#6ea8fe" stroke-width="2.5" points="${points.map((p) => `${xx(p.i)},${y(p.v)}`).join(" ")}"/>${points.map((p) => `<circle cx="${xx(p.i)}" cy="${y(p.v)}" r="3" fill="#6ea8fe"/>`).join("")}</svg>`;
+    return `<svg width="100%" height="56" viewBox="0 0 330 56" role="img" aria-label="その週の推移"><line x1="0" y1="${y(target)}" x2="330" y2="${y(target)}" style="stroke:var(--sub)" stroke-dasharray="4 4"/><polyline fill="none" style="stroke:var(--accent)" stroke-width="2.5" points="${points.map((p) => `${xx(p.i)},${y(p.v)}`).join(" ")}"/>${points.map((p) => `<circle cx="${xx(p.i)}" cy="${y(p.v)}" r="3" style="fill:var(--accent)"/>`).join("")}</svg>`;
   }
   function goalCard(c) {
     const head = `<div class="q"><span>${esc(c.name)}</span>${c.deadlineLabel ? `<span>${esc(c.deadlineLabel)}</span>` : ""}</div>`;
