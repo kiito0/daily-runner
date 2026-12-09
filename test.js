@@ -13,7 +13,7 @@ let v = view(clone(), T15);
 eq("TD-02 週の表示", [v.header, v.sub, v.canNext], ["11/9（月）〜11/15（日）", "今日までの7日間", false]);
 eq("TD-03 移動の範囲", [view(clone(), T15, S(2026, 10, 26)).header, view(clone(), T15, S(2026, 10, 26)).canPrev, v.canPrev], ["10/26（月）〜11/1（日）", false, true]);
 eq("TD-04 記録日 3:30", C.recordDay(new Date(2026, 10, 16, 3, 30)), T15);
-eq("TD-05 タスク", [v.task.total, v.task.cmp, v.task.perDay, v.task.remaining], [9, "先週の同じ曜日まで 12件", [1, 2, 3, 0, 1, 2, 0], { n: 25, today: 2 }]);
+eq("TD-05 タスク", [v.task.total, v.task.cmp, v.task.perDay, C.buildModel(clone()).remaining], [9, "先週の同じ曜日まで 12件", [1, 2, 3, 0, 1, 2, 0], 25]);
 let v12 = view(clone(), T12);
 eq("TD-06 タスク（木）", [v12.task.total, v12.task.cmp, v12.task.perDay], [6, "先週の同じ曜日まで 8件", [1, 2, 3, 0, null, null, null]]);
 eq("TD-07 習慣", [v.habit.days, v.habit.rate, v.habit.cmp, v.habit.rows.map((r) => r.name + ":" + r.cells.join(""))],
@@ -61,8 +61,8 @@ let a28 = tl(clone(), T15, "all"), t28 = tl(clone(), T15, "today");
 eq("TD-28 フィルタ（★今日やる・すべて）", [t28.items.map((x) => x.name), a28.items.length, a28.items.filter((x) => x.star).length], [["寝袋買う", "ランニング用ライト"], 25, 2]);
 eq("TD-29 すべての並び（★→空欄→保留、期限の近い順）", a28.items.slice(0, 5).map((x) => x.name).concat(a28.items.slice(-1).map((x) => x.name)),
   ["寝袋買う", "ランニング用ライト", "ICLの電話", "キャンプの予約", "https://www.youtube.com/watch?v=jh436_zO1EI", "OKオンライン来週頭とか、週末とか。土夜とか。牛乳、ヨーグルト、チーズ、粉チーズ、冷凍餃子"]);
-eq("TD-30 カードの補足（分類・期限・備考）", [t28.items[0].meta, a28.items[2].meta, a28.items[2].overdue, a28.items.find((x) => x.name === "LOEWE 001EDP").meta],
-  ["おかいもの · 期限 今日 · メモ：ナンガかモンベル。−5℃まで", "未分類 · 期限切れ 11/13（金）", true, "未分類 · 保留"]);
+eq("TD-30 カードの補足（分類・期限・備考）", [t28.items[0].meta, a28.items[2].meta, a28.items[2].overdue, a28.items.find((x) => x.name === "LOEWE 001EDP").meta, a28.items.find((x) => x.name === "Thinklpad").meta],
+  ["おかいもの · 期限 今日 · メモ：ナンガかモンベル。−5℃まで", "期限切れ 11/13（金）", true, "保留", ""]);
 let c30 = tl(clone(), T15, "cat:おかいもの");
 eq("TD-31 分類のチップと絞り込み", [a28.cats, c30.items.map((x) => x.name)], [["おかいもの"], ["寝袋買う", "双眼鏡買う", "むじるしのリネンのシャツよさそう。"]]);
 r = clone(); r.tasks.push(["今日終えたタスク", "", "今日やる", S(2026, 11, 15)], ["", "", "今日やる"], ["期限が文字", "", "", "", "来週"]);

@@ -157,7 +157,7 @@
     if (!DEMO && !ls.get("dr_sheet")) return renderSetup();
     const m = state.model, pi = PAGES.indexOf(state.page);
     // 共通の上部（🐾 DailyRunner、ページの位置）と下部のナビ
-    const head = `<header class="hd"><h1>${icon("paw")}DailyRunner</h1><button class="ib" id="bRefresh" ${state.loading ? "disabled" : ""}>${icon("refresh")}${state.loading ? "読み込み中" : "最新にする"}</button></header>`
+    const head = `<header class="hd"><h1>${icon("paw")}DailyRunner</h1><button class="ib" id="bRefresh" aria-label="${state.loading ? "読み込み中" : "最新にする"}" title="最新にする" ${state.loading ? "disabled" : ""}>${icon("refresh")}</button></header>`
       + `<div class="dots" aria-hidden="true">${PAGES.map((_, i) => `<span class="${i === pi ? "on" : ""}"></span>`).join("")}</div>`;
     const nav = `<nav class="bnav">${[["tasks", "タスク", "checklist"], ["habits", "習慣", "event_available"], ["review", "振り返り", "bar_chart"]].map(([p, t, ic]) => `<button data-page="${p}" class="${state.page === p ? "on" : ""}" aria-current="${state.page === p ? "page" : "false"}">${icon(ic)}${t}</button>`).join("")}</nav>`;
     if (!m) { // まだ一度も読み込めていない：カードの枠だけを出す
@@ -217,16 +217,16 @@
     const sel = !x.done && x.row === state.sel;
     return `<article class="tk ${x.done ? "done" : ""} ${sel ? "sel" : ""}" data-sel="${x.done ? "" : x.row}">`
       + `<button class="chk ${x.done ? "on" : ""}" data-done="${x.row}" aria-label="${x.done ? "完了を取り消す" : "完了にする"}" ${state.busy ? "disabled" : ""}>${x.done ? icon("check") : ""}</button>`
-      + `<div class="tk-c"><p class="tk-n">${linkify(x.name)}</p><p class="tk-m ${x.overdue ? "od" : ""}">${esc(x.meta)}</p></div>`
+      + `<div class="tk-c"><p class="tk-n">${linkify(x.name)}</p>${x.meta ? `<p class="tk-m ${x.overdue ? "od" : ""}">${esc(x.meta)}</p>` : ""}</div>`
       + (x.done ? `<span class="star-sp"></span>` : `<button class="star ${x.star ? "on" : ""}" data-star="${x.row}" aria-label="${x.star ? "今日やるを外す" : "今日やるにする"}" aria-pressed="${x.star}" ${state.busy ? "disabled" : ""}>${icon(x.star ? "star" : "star_border")}</button>`)
       + `</article>`;
   }
   function aiPanel(x) {
     const body = x
-      ? `<div class="ai-sug"><div class="label">相談するタスク（カードを押して選ぶ）</div>「${esc(x.name)}」${x.memo ? `<div class="ai-memo">${esc(x.memo.length > 80 ? x.memo.slice(0, 80) + "…" : x.memo)}</div>` : ""}</div>`
+      ? `<div class="ai-sug"><div class="label">相談するタスク</div>「${esc(x.name)}」</div>`
         + `<div class="ai-acts"><button class="ai-btn pri" data-ai="advice">アドバイスをもらう ↗</button><button class="ai-btn" data-ai="split">タスクを分解する ↗</button></div>`
       : `<div class="ai-sug">相談できるタスクがありません</div>`;
-    return `<section class="ai"><div class="ai-h"><div class="ai-i">${icon("sparkle")}</div><div><p class="ai-t">タスク消化フォローアップ</p><p class="ai-s">AIがタスクの進め方をサポート</p></div></div>${body}</section>`;
+    return `<section class="ai"><div class="ai-h"><div class="ai-i">${icon("sparkle")}</div><p class="ai-t">タスク消化フォローアップ</p></div>${body}</section>`;
   }
   function addSheet() {
     const cat = state.filter.startsWith("cat:") ? state.filter.slice(4) : "";
@@ -405,7 +405,7 @@
   function taskCard(t) {
     const max = Math.max(1, ...t.perDay.map((x) => x || 0));
     const bars = t.perDay.map((x, i) => `<div><i class="${x === null ? "f" : ""}" style="height:${x === null ? 0 : Math.max(2, Math.round((x / max) * 100))}%"></i>${C.DOW[i]}${x === null ? "" : " " + x}</div>`).join("");
-    return `<section class="card"><div class="q"><span>タスク</span></div><div class="a">${t.total}<small> 件 完了（${t.cmp}）</small></div><div class="bars">${bars}</div>${t.remaining ? `<div class="sub">いま残っているタスク ${t.remaining.n}件（うち今日やる ${t.remaining.today}件）</div>` : ""}</section>`;
+    return `<section class="card"><div class="q"><span>タスク</span></div><div class="a">${t.total}<small> 件 完了（${t.cmp}）</small></div><div class="bars">${bars}</div></section>`;
   }
   function habitCard(hb) {
     if (hb.empty) return `<section class="card"><div class="q"><span>習慣</span></div><div class="empty">この週の記録はありません</div></section>`;

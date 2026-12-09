@@ -180,7 +180,7 @@
     const perDay = DOW.map((_, i) => (ws + i > end ? null : model.doneDates.filter((s) => s === ws + i).length));
     const total = perDay.reduce((a, x) => a + (x || 0), 0);
     const prevTotal = model.doneDates.filter((s) => s >= pws && s <= pend).length;
-    v.task = { perDay, total, cmp: `${cmpLabel} ${prevTotal}件`, remaining: isCurrent ? { n: model.remaining, today: model.todayDo } : null };
+    v.task = { perDay, total, cmp: `${cmpLabel} ${prevTotal}件` };
 
     // 習慣
     const habitCols = model.cols.filter((c) => c.type !== "数値" && !c.dup);
@@ -215,7 +215,7 @@
     const col = model.cols.find((c) => c.name === g.column);
     const unit = g.type === "回数" ? "回" : unitOf(col.name);
     const base = Math.min(end, g.deadline);
-    const card = { name: g.name, type: g.type, deadlineLabel: `${g.type}・期限 ${fmtMD(g.deadline).replace(/（.）/, "")}`, unit };
+    const card = { name: g.name, type: g.type, deadlineLabel: `期限 ${fmtMD(g.deadline).replace(/（.）/, "")}`, unit };
     const val = (s) => (model.days.get(s) || {})[g.column];
     let value = null, reached = false;
     if (g.type === "減らす" || g.type === "増やす") {
@@ -258,7 +258,7 @@
     const rank = { "今日やる": 0, "": 1, "保留": 2 };
     const match = (t) => filter === "today" ? t.state === "今日やる" : filter && filter.startsWith("cat:") ? t.cat === filter.slice(4) : true;
     const meta = (t) => {
-      const m = [t.cat || "未分類"];
+      const m = t.cat ? [t.cat] : [];
       if (t.state === "保留") m.push("保留");
       if (t.due !== null && t.due !== undefined) m.push(t.due === today ? "期限 今日" : t.due < today ? `期限切れ ${fmtMD(t.due)}` : `期限 ${fmtMD(t.due)}`);
       if (t.memo) { const first = t.memo.split(/\r?\n/).find((x) => x.trim()) || ""; m.push(`メモ：${first.length > 30 ? first.slice(0, 30) + "…" : first}`); }
