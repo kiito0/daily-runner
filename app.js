@@ -1,4 +1,4 @@
-/* Daily Runner Ver1 振り返り・タスク：画面・読み込み・Google 接続（DR-SPEC-002 2.3 の第2章・5章） */
+/* DailyRunner Ver1：画面・読み込み・Google 接続（DR-SPEC-002 の第2章・5章） */
 (function () {
   "use strict";
   const C = window.DRCore;
@@ -117,7 +117,10 @@
   }
   function refreshModel() {
     state.model = state.raw ? C.buildModel(state.raw) : null;
-    if (state.ws === null) state.ws = C.weekStart(today());
+    // 今週を見ていたなら、開いたまま週をまたいでも（月曜4時）今週に合わせる。過去の週を見ていたらそのまま
+    const t = today();
+    if (state.ws === null || (state.lastToday !== undefined && state.ws === C.weekStart(state.lastToday))) state.ws = C.weekStart(t);
+    state.lastToday = t;
   }
 
   // ---------- 表示 ----------
@@ -143,6 +146,8 @@
     login: "M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5-5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8v14z",
   };
   const icon = (n) => `<svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
+  /** スプレッドシートへのリンク（全ページ共通の形） */
+  const sheetLink = (id) => `<button class="sheet-link" id="${id}">${icon("table")}スプレッドシートで開く${icon("open_in_new")}</button>`;
   function fmtLoaded(t) { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}（${"日月火水木金土"[d.getDay()]}）${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; }
 
   function render() {
@@ -159,24 +164,25 @@
       return bind();
     }
     if (m.missing) {
-      $app.innerHTML = head + `<div class="center">「${esc(m.missing[0])}」シートが見つかりません。スプレッドシート「Daily Runner データ」を確かめてください<br><button class="btn sec" id="bOpen">スプレッドシートを開く</button></div>` + nav;
+      $app.innerHTML = head + `<div class="center">「${esc(m.missing[0])}」シートが見つかりません。スプレッドシート「Daily Runner データ」を確かめてください</div>` + sheetLink("bOpen") + nav;
       return bind();
     }
     let banners = "";
     if (state.needReconnect) banners += reconnectBanner();
     if (state.error) banners += `<div class="banner">スプレッドシートを読み込めませんでした。${fmtLoaded(state.loadedAt)}に読み込んだ内容を表示しています</div>`;
     if (state.writeError) banners += `<div class="banner">${esc(state.writeError)}</div>`;
+    if (state.notice) { banners += `<div class="banner">${esc(state.notice)}</div>`; state.notice = null; } // 1回だけ出す
     if (m.unreadable.length) { const f = m.unreadable[0], n = m.unreadable.length; banners += `<div class="banner">読めない値が ${n}件 あります。スプレッドシートで確かめてください（${esc(f.sheet)} ${f.row}行目 ${esc(f.header)}${n > 1 ? " ほか" : ""}）</div>`; }
     const foot = `<div class="foot">${state.loadedAt ? fmtLoaded(state.loadedAt) + " に読み込み" : ""}${DEMO ? "（入力例）" : ""}</div>`;
     let h = head;
     if (tasks) {
-      h += banners + taskPage() + foot;
+      h += banners + taskPage() + sheetLink("bOpenTasks") + foot;
     } else {
       const v = C.weekView(m, state.ws, today());
       h += `<div class="nav"><button id="bPrev" ${v.canPrev ? "" : "disabled"}>${icon("chevron_left")}前の週</button><div class="wk">${v.header}${v.sub ? `<small>${v.sub}</small>` : ""}</div><button id="bNext" ${v.canNext ? "" : "disabled"}>次の週${icon("chevron_right")}</button></div>`;
       h += banners;
       h += taskCard(v.task) + habitCard(v.habit) + v.goals.map(goalCard).join("") + (v.plan ? planCard(v.plan) : "");
-      h += foot + `<button class="open" id="bOpen">スプレッドシートを開く</button>`;
+      h += sheetLink("bOpen") + foot;
     }
     h += nav;
     $app.innerHTML = h;
@@ -195,7 +201,6 @@
     if (state.sel === null || !openItems.some((x) => x.row === state.sel)) state.sel = openItems.length ? openItems[0].row : null;
     if (L.items.length) h += L.items.map(taskRow).join("");
     else h += `<div class="empty tk-empty">${state.filter === "today" ? "★をつけたタスクがここに出ます。「すべて」から★を押して、今日やるタスクを選んでください" : "タスクはありません"}</div>`;
-    h += `<button class="sheet-link" id="bOpenTasks">${icon("table")}スプレッドシートで開く${icon("open_in_new")}</button>`;
     h += aiPanel(openItems.find((x) => x.row === state.sel));
     h += `<button class="fab" id="bAdd" aria-label="タスク追加">${icon("add")}</button>`;
     if (state.adding) h += addSheet();
@@ -314,13 +319,13 @@
     if (c.progress !== undefined) h += `<div class="pb"><i style="width:${Math.round(c.progress * 100)}%"></i></div>`;
     const sub = [c.diff, c.pace].filter(Boolean).map(esc).join("<br>");
     if (sub) h += `<div class="sub">${sub}</div>`;
-    if (c.done) h += `<div class="done">${esc(c.done)}</div>`;
+    if (c.done) h += `<div class="goal-done">${esc(c.done)}</div>`;
     return `<section class="card">${h}</section>`;
   }
   function planCard(p) { return `<section class="card plan"><div class="q"><span>予定</span></div>${p.map((x) => `<div class="it"><b>${esc(x.date)}</b>${esc(x.name)}</div>`).join("")}</section>`; }
 
   function renderSetup() {
-    $app.innerHTML = `<div class="center"><h1 style="font-size:20px;margin-bottom:12px">Daily Runner 振り返り</h1>Google にログインし、スプレッドシート「Daily Runner データ」を選んでください。<br><button class="btn" id="bSetup">${icon("login")}ログインして選ぶ</button><br><button class="btn sec" id="bDemo">入力例で試す</button></div>`;
+    $app.innerHTML = `<div class="center"><h1 style="font-size:20px;margin-bottom:12px">DailyRunner</h1>Google にログインし、スプレッドシート「Daily Runner データ」を選んでください。<br><button class="btn" id="bSetup">${icon("login")}ログインして選ぶ</button><br><button class="btn sec" id="bDemo">入力例で試す</button></div>`;
     document.getElementById("bSetup").onclick = async () => {
       try {
         await g.connect(true);
@@ -332,7 +337,7 @@
     };
     document.getElementById("bDemo").onclick = () => { location.search = "?demo=1"; };
   }
-  function alertBanner(t) { $app.insertAdjacentHTML("afterbegin", `<div class="banner" style="margin-top:12px">${esc(t)}</div>`); }
+  function alertBanner(t) { const o = document.getElementById("setupMsg"); if (o) o.remove(); $app.insertAdjacentHTML("afterbegin", `<div class="banner" id="setupMsg" style="margin-top:12px">${esc(t)}</div>`); }
 
   function bind() {
     const on = (id, fn) => { const e = document.getElementById(id); if (e) e.onclick = fn; };
@@ -372,17 +377,18 @@
   }, { passive: true });
   /** タスクシートの指定した行を開く（行がなければシートの先頭） */
   function openTaskSheet(row) {
-    if (DEMO) { alertBanner("入力例ではスプレッドシートを開けません"); return; }
+    if (DEMO) { state.notice = "入力例ではスプレッドシートを開けません"; render(); return; }
     const id = ls.get("dr_sheet"), gid = ls.get("dr_gid_tasks");
     let url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
     if (gid !== null) url += `#gid=${gid}` + (row ? `&range=A${row}` : "");
     window.open(url, "_blank", "noopener");
   }
   function openSheet() {
-    if (DEMO) { alertBanner("入力例ではスプレッドシートを開けません"); return; }
+    if (DEMO) { state.notice = "入力例ではスプレッドシートを開けません"; render(); return; }
     const id = ls.get("dr_sheet"), gid = ls.get("dr_gid");
     let url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
-    if (gid !== null && state.model && state.model.firstDate !== null) url += `#gid=${gid}&range=A${today() - state.model.firstDate + 2}`;
+    const row = state.model && !state.model.missing ? C.dailyRow(state.model, today()) : null;
+    if (gid !== null) url += `#gid=${gid}` + (row ? `&range=A${row}` : "");
     state.openedSheet = true;
     window.open(url, "_blank", "noopener");
   }

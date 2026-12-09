@@ -1,4 +1,4 @@
-// 受入テストのうち、集計に関わるものを入力例で自動確認する（DR-SPEC-002 2.0 9.2）
+// 受入テストのうち、集計に関わるものを入力例で自動確認する（DR-SPEC-002 9.2）
 const C = require("./core.js");
 require("./demo-data.js");
 const clone = () => JSON.parse(JSON.stringify(globalThis.DR_DEMO));
@@ -62,13 +62,13 @@ eq("TD-28 フィルタ（★今日やる・すべて）", [t28.items.map((x) => 
 eq("TD-29 すべての並び（★→空欄→保留、期限の近い順）", a28.items.slice(0, 5).map((x) => x.name).concat(a28.items.slice(-1).map((x) => x.name)),
   ["寝袋買う", "ランニング用ライト", "ICLの電話", "キャンプの予約", "https://www.youtube.com/watch?v=jh436_zO1EI", "OKオンライン来週頭とか、週末とか。土夜とか。牛乳、ヨーグルト、チーズ、粉チーズ、冷凍餃子"]);
 eq("TD-30 カードの補足（分類・期限・備考）", [t28.items[0].meta, a28.items[2].meta, a28.items[2].overdue, a28.items.find((x) => x.name === "LOEWE 001EDP").meta],
-  ["おかいもの · 期限 今日 · 備考: ナンガかモンベル。−5℃まで", "未分類 · 期限切れ 11/13（金）", true, "未分類 · 保留"]);
+  ["おかいもの · 期限 今日 · メモ：ナンガかモンベル。−5℃まで", "未分類 · 期限切れ 11/13（金）", true, "未分類 · 保留"]);
 let c30 = tl(clone(), T15, "cat:おかいもの");
 eq("TD-31 分類のチップと絞り込み", [a28.cats, c30.items.map((x) => x.name)], [["おかいもの"], ["寝袋買う", "双眼鏡買う", "むじるしのリネンのシャツよさそう。"]]);
 r = clone(); r.tasks.push(["今日終えたタスク", "", "今日やる", S(2026, 11, 15)], ["", "", "今日やる"], ["期限が文字", "", "", "", "来週"]);
 let d32 = tl(r, T15, "today"), m32 = C.buildModel(r);
 eq("TD-32 今日完了は灰色で残る・名前なしは出ない・読めない期限", [d32.items.map((x) => x.name + (x.done ? "（完了）" : "")), d32.items[2].meta, m32.remaining, m32.unreadable.map((u) => u.header + u.row)],
-  [["寝袋買う", "ランニング用ライト", "今日終えたタスク（完了）"], "完了: 2026/11/15", 26, ["期限" + r.tasks.length]]);
+  [["寝袋買う", "ランニング用ライト", "今日終えたタスク（完了）"], "完了 11/15（日）", 26, ["期限" + r.tasks.length]]);
 eq("TD-33 AIに渡す文章", [C.aiPrompt(t28.items[0], "advice").split("\n")[0], C.aiPrompt(t28.items[0], "split").startsWith("次のタスクを、15分ずつで終わる具体的な手順に分解"), C.aiPrompt(t28.items[0], "split").split("\n").slice(2),
   C.aiPrompt({ name: "a", cat: "", due: null, memo: "あ".repeat(600) }, "advice").split("\n").pop().length],
   ["次のタスクを進めたいです。進め方のアドバイスと、まずやるべき次のアクションを教えてください。", true, ["タスク：寝袋買う", "分類：おかいもの", "期限：2026/11/15（日）", "メモ：ナンガかモンベル。−5℃まで"], 3 + 500 + 1]);
@@ -80,5 +80,18 @@ r = clone(); const swap = (a, b2) => r.daily.forEach((x) => { while (x.length <=
 swap(r.daily[0].indexOf("ボルダ"), r.daily[0].indexOf("お酒禁止"));
 let vs = view(r, T15);
 eq("TV-01 列の入れ替え", [vs.habit.rate, vs.task.total, goal(vs, "体重").valueText], [87, 9, "77.5kg"]);
+// 記録日の境界（共通仕様 3.2：4時で日が替わる。月曜4時で週が替わる）
+eq("TD-04b 記録日の境界", [C.recordDay(new Date(2026, 10, 16, 3, 59)), C.recordDay(new Date(2026, 10, 16, 4, 0)), C.recordDay(new Date(2026, 10, 15, 23, 59)), C.recordDay(new Date(2026, 11, 1, 0, 30))],
+  [T15, S(2026, 11, 16), T15, S(2026, 11, 30)]);
+eq("TD-04c 週の境界（月曜3:59は前の週）", [C.weekStart(C.recordDay(new Date(2026, 10, 16, 3, 59))), C.weekStart(C.recordDay(new Date(2026, 10, 16, 4, 0)))], [S(2026, 11, 9), S(2026, 11, 16)]);
+// 「スプレッドシートで開く」の行：記録日の列から探す（行の抜け・並びに左右されない）
+r = clone(); const iDel = r.daily.findIndex((x) => x[0] === S(2026, 11, 13)); r.daily.splice(iDel, 1);
+const mr = C.buildModel(r), m0 = C.buildModel(clone());
+eq("TD-35 今日の行を探す", [C.dailyRow(m0, T15), C.dailyRow(m0, S(2026, 11, 13)), C.dailyRow(mr, S(2026, 11, 13)), C.dailyRow(mr, T15), C.dailyRow(m0, S(2020, 1, 1))],
+  [m0.dateRows.find((x) => x[0] === T15)[1], iDel + 1, iDel, m0.dateRows.find((x) => x[0] === T15)[1] - 1, null]);
+// sw.js が保存するファイルがすべてあること（1つでも欠けると保存が丸ごと失敗する）
+const fs = require("fs"), sw = fs.readFileSync(__dirname + "/sw.js", "utf8");
+const shell = JSON.parse(sw.match(/const SHELL = (\[[^\]]*\])/)[1]).filter((f) => f !== "./");
+eq("TP-01 保存一覧のファイルがある", shell.filter((f) => !fs.existsSync(__dirname + "/" + f)), []);
 console.log(`\n${pass} 件合格 / ${fail} 件不合格`);
 process.exit(fail ? 1 : 0);
