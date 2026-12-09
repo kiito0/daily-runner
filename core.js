@@ -73,13 +73,13 @@
       else c.type = "空";
     });
     const days = new Map(); // serial -> {name: value}
+    const rowOf = new Map(); // serial -> シートの行番号（S-D03 で書き込む行。同じ日付が2行あれば最初の行）
     let firstDate = null;
-    const dateRows = []; // [通し番号, 行番号]：「スプレッドシートで開く」で今日の行を探す
     rows.forEach((r, i) => {
       const s = parseDate(r[dateCol]);
       if (s === null) return;
       if (firstDate === null || s < firstDate) firstDate = s;
-      dateRows.push([s, i + 2]);
+      if (!rowOf.has(s)) rowOf.set(s, i + 2);
       const rec = days.get(s) || {};
       cols.forEach((c) => {
         const v = r[c.idx];
@@ -136,14 +136,14 @@
       goals.push(g);
     });
     const taskCols = { name: cName, cat: cCat, state: cState, done: cDone, width: Math.max(tHead.length, 1) };
-    return { cols, days, firstDate, dateRows, doneDates, remaining, todayDo, openTasks, doneTasks, taskCols, goals, unreadable };
+    return { cols, days, rowOf, dateCol, firstDate, doneDates, remaining, todayDo, openTasks, doneTasks, taskCols, goals, unreadable };
   }
 
-  /** 毎日の記録で、その日の行番号。その日の行がなければ、その日より前で最も近い日の行。どちらもなければ null */
+  /** 毎日の記録で、その日の行番号（「スプレッドシートで開く」用）。その日の行がなければ、その日より前で最も近い日の行。どちらもなければ null */
   function dailyRow(model, s) {
     let best = null;
-    model.dateRows.forEach(([d, row]) => { if (d <= s && (best === null || d > best[0] || (d === best[0] && row < best[1]))) best = [d, row]; });
-    return best ? best[1] : null;
+    model.rowOf.forEach((row, d) => { if (d <= s && (best === null || d > best)) best = d; });
+    return best === null ? null : model.rowOf.get(best);
   }
 
   /** 3.6 の確認。誤りがなければ null、あれば MD-05 の理由 */
@@ -297,6 +297,86 @@
     return r;
   }
 
-  const api = { DOW, dailyRow, serialFromYMD, ymdFromSerial, dowIndex, weekStart, recordDay, parseDate, buildModel, weekView, taskList, aiPrompt, sheetDate, colLetter, newTaskRow, fmtMD, fmtYMD, round1 };
+  // ---------- 習慣のページ（S-D03、DR-SPEC-002 2.4） ----------
+  /** S-D03 に出す列。数値の列と、習慣の列（列の順）。同じ見出しが2つある列は出さない。
+   * 値がまだない列は、見出しの最後に（単位）があれば数値の列、なければ習慣の列 */
+  function habitColumns(model) {
+    const ok = model.cols.filter((c) => !c.dup);
+    const isNum = (c) => c.type === "数値" || (c.type === "空" && unitOf(c.name) !== "");
+    return { nums: ok.filter(isNum), habits: ok.filter((c) => !isNum(c)) };
+  }
+  /** 続ける習慣：続けない習慣の名前（端末に保存）を除いたもの。新しく足した列は「続ける」になる */
+  const keptHabits = (model, off) => habitColumns(model).habits.filter((c) => !(off || []).includes(c.name));
+  /** 連続日数：その日から前へ✔が続く日数。今日がまだ未記録なら昨日から数える。✕と未記録で切れる */
+  function streak(model, name, day, today) {
+    const at = (s) => (model.days.get(s) || {})[name];
+    let s = day;
+    if (day === today && at(day) === undefined) s = day - 1;
+    let n = 0;
+    while (at(s) === HABIT_OK) { n++; s--; }
+    return n;
+  }
+  /** 習慣のページで、ある日に入れる内容 */
+  function habitDay(model, day, today, off) {
+    const { nums } = habitColumns(model), kept = keptHabits(model, off);
+    const rec = model.days.get(day) || {};
+    const lowest = model.firstDate === null ? today : Math.max(model.firstDate, today - 7);
+    const numRows = nums.map((c) => {
+      const unit = unitOf(c.name), label = c.name.replace(/\s*[（(][^（）()]+[）)]\s*$/, "");
+      const v = rec[c.name];
+      // その列を見る「合計」の目標があれば合計と目標、なければ前回の記録
+      const g = model.goals.find((x) => !x.error && x.type === "合計" && x.column === c.name && x.start <= day);
+      let sub;
+      if (g) {
+        let sum = 0; for (let s = g.start; s <= Math.min(day, g.deadline); s++) { const x = (model.days.get(s) || {})[c.name]; if (typeof x === "number") sum += x; }
+        sub = `合計 ${fmtVal(sum, unit)} ／ 目標 ${fmtTarget(g.target, unit)}`;
+      } else {
+        let last = null; for (let s = day - 1; model.firstDate !== null && s >= model.firstDate; s--) { const x = (model.days.get(s) || {})[c.name]; if (typeof x === "number") { last = s; break; } }
+        sub = last === null ? "前回の記録なし" : `前回 ${f1(model.days.get(last)[c.name])}${unit}（${fmtMD(last).replace(/（.）/, "")}）`;
+      }
+      return { name: c.name, idx: c.idx, label, unit, value: typeof v === "number" ? v : null, sub };
+    });
+    const habits = kept.map((c) => {
+      const v = rec[c.name], n = streak(model, c.name, day, today);
+      return { name: c.name, idx: c.idx, value: v === HABIT_OK ? "ok" : v === HABIT_NG ? "ng" : null, streak: n, sub: n > 0 ? `連続 ${n}日` : v === undefined ? "未記録" : "連続 0日" };
+    });
+    const ok = habits.filter((h) => h.value === "ok").length, ng = habits.filter((h) => h.value === "ng").length;
+    return {
+      day, row: model.rowOf.has(day) ? model.rowOf.get(day) : null, isToday: day === today,
+      title: fmtMD(day), canPrev: day > lowest, canNext: day < today,
+      nums: numRows, habits, ok, ng, unrec: habits.length - ok - ng, total: habits.length, allHabits: habitColumns(model).habits.length,
+    };
+  }
+  /** 月のカレンダー（月曜始まり）。chip は "all" か習慣の名前 */
+  function habitMonth(model, y, m, today, off, chip) {
+    const kept = keptHabits(model, off), first = serialFromYMD(y, m, 1), last = serialFromYMD(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1, 1) - 1;
+    const cells = [];
+    for (let i = 0; i < dowIndex(first); i++) cells.push(null);
+    for (let s = first; s <= last; s++) {
+      const r = model.days.get(s) || {};
+      let cls, label;
+      if (s > today) { cls = "f"; label = ""; }
+      else if (chip === "all") {
+        const n = kept.filter((c) => r[c.name] === HABIT_OK).length, rate = kept.length ? n / kept.length : 0;
+        cls = rate >= 0.8 ? "hi" : rate >= 0.1 ? "lo" : "none"; label = `${n}/${kept.length} できた`;
+      } else {
+        const x = r[chip]; cls = x === HABIT_OK ? "ok" : x === HABIT_NG ? "ng" : "none"; label = x === HABIT_OK ? "できた" : x === HABIT_NG ? "できなかった" : "未記録";
+      }
+      cells.push({ s, d: s - first + 1, cls, label, today: s === today });
+    }
+    const minYM = model.firstDate === null ? null : ymdFromSerial(model.firstDate), t = ymdFromSerial(today);
+    const ym = y * 12 + m;
+    return { title: `${y}年${m}月`, cells, canPrev: minYM !== null && ym > minYM.y * 12 + minYM.m, canNext: ym < t.y * 12 + t.m, chips: ["all"].concat(kept.map((c) => c.name)) };
+  }
+  /** 数値の欄に入れた文字を読む。全角の数字は読む。空なら ""（消す）、読めなければ null（MD-12） */
+  function parseNumInput(t) {
+    const x = String(t ?? "").replace(/[０-９．]/g, (c) => (c === "．" ? "." : String.fromCharCode(c.charCodeAt(0) - 0xfee0))).trim();
+    if (x === "") return "";
+    if (!/^\d+(\.\d+)?$/.test(x)) return null;
+    const n = Number(x);
+    return n < 1000 ? n : null;
+  }
+
+  const api = { DOW, dailyRow, habitColumns, keptHabits, streak, habitDay, habitMonth, parseNumInput, serialFromYMD, ymdFromSerial, dowIndex, weekStart, recordDay, parseDate, buildModel, weekView, taskList, aiPrompt, sheetDate, colLetter, newTaskRow, fmtMD, fmtYMD, round1 };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.DRCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

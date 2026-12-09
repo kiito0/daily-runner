@@ -1,13 +1,13 @@
-# DailyRunner Ver1 振り返り・タスク
+# DailyRunner Ver1 振り返り・タスク・習慣
 
-仕様書：DR-SPEC-002 2.5版（Ver1 振り返り 機能仕様書）
+仕様書：DR-SPEC-002 2.7版（Ver1 振り返り・タスク・習慣 機能仕様書）
 
 ## ファイル
 
 | ファイル | 内容 |
 |---|---|
 | index.html | 画面の枠と見た目（CSS） |
-| app.js | 画面の表示（振り返り #review・タスク #tasks）、読み込み、Google 接続、端末内の保存 |
+| app.js | 画面の表示（振り返り #review・タスク #tasks・習慣 #habits）、読み込み、Google 接続、端末内の保存 |
 | core.js | 集計ロジック（画面・通信に依存しない） |
 | config.js | Google Cloud の設定値（空のままだと入力例で動く） |
 | demo-data.js | 入力例（仕様書 9.1） |
@@ -26,7 +26,8 @@ python3 -m http.server 8765
 - 入力例：`http://localhost:8765/index.html?demo=1&today=2026-11-15`
 - 今日の日付を変えて試す：`today=2026-11-12` など
 - タスクのページ：`http://localhost:8765/index.html?demo=1&today=2026-11-15#tasks`
-- 自動テスト：`node test.js`（32件）
+- 習慣のページ：`http://localhost:8765/index.html?demo=1&today=2026-11-15#habits`
+- 自動テスト：`node test.js`（40件）
 
 ## 使い始めるまでの手順（Windows・おすすめ）
 

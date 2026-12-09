@@ -75,6 +75,28 @@ eq("TD-33 AIに渡す文章", [C.aiPrompt(t28.items[0], "advice").split("\n")[0]
 let mc = C.buildModel(clone());
 eq("TD-34 書き込む値（列・日付・新しい行）", [C.colLetter(mc.taskCols.done), C.colLetter(mc.taskCols.state), C.colLetter(26), C.sheetDate(S(2026, 12, 5)), C.newTaskRow(mc.taskCols, "新しいタスク", "おかいもの", true), C.newTaskRow(mc.taskCols, "b", "", false)],
   ["D", "C", "AA", "2026/12/05", ["新しいタスク", "おかいもの", "今日やる", "", "", ""], ["b", "", "", "", "", ""]]);
+// 習慣のページ（S-D03、DR-SPEC-002 2.4）
+const T16 = S(2026, 11, 16);
+let hd = C.habitDay(C.buildModel(clone()), T15, T15, []);
+eq("TD-37 数値の列（前回・合計と目標）", hd.nums.map((n) => [n.label, n.unit, n.value, n.sub]), [["体重", "kg", 77.5, "前回 77.6kg（11/13）"], ["ランニング距離", "km", null, "合計 21.2km ／ 目標 50km"]]);
+eq("TD-38 その日のまとめ", [hd.habits.length, hd.ok, hd.total, hd.ng, hd.unrec, hd.habits.find((x) => x.name === "サプリ").value, hd.row], [16, 3, 16, 0, 13, "ok", 16]);
+const sub = (d, n) => d.habits.find((x) => x.name === n).sub;
+let hd16 = C.habitDay(C.buildModel(clone()), T16, T16, []);
+eq("TD-39 連続日数", [sub(hd, "サプリ"), sub(hd, "お酒禁止"), sub(hd, "ボルダ"), sub(hd16, "サプリ")], ["連続 3日", "連続 1日", "未記録", "連続 3日"]);
+let mm = C.buildModel(clone());
+eq("TD-40 前の日は7日前まで", [C.habitDay(mm, S(2026, 11, 8), T15, []).canPrev, C.habitDay(mm, S(2026, 11, 9), T15, []).canPrev, hd.canNext], [false, true, false]);
+const keep5 = ["サプリ", "プロテイン", "お酒禁止", "ボルダ", "ランニング"];
+const off5 = C.habitColumns(mm).habits.map((c) => c.name).filter((n) => !keep5.includes(n));
+let hd41 = C.habitDay(mm, T15, T15, off5);
+eq("TD-41 続ける習慣を選ぶ", [hd41.habits.map((x) => x.name), hd41.total, hd41.allHabits], [["サプリ", "プロテイン", "ボルダ", "ランニング", "お酒禁止"], 5, 16]);
+let cal = C.habitMonth(mm, 2026, 11, T15, [], "all"), cal5 = C.habitMonth(mm, 2026, 11, T15, off5, "all"), calB = C.habitMonth(mm, 2026, 11, T15, [], "ボルダ");
+const day = (c, d) => c.cells.find((x) => x && x.d === d);
+eq("TD-42 月のカレンダー", [cal.cells.indexOf(day(cal, 1)), day(cal, 2).cls, day(cal, 12).cls, day(cal, 15).today, day(cal, 16).cls, day(cal5, 2).cls, day(calB, 2).cls, day(calB, 11).cls, day(calB, 12).cls, cal.canPrev, cal.canNext],
+  [6, "lo", "none", true, "f", "hi", "ok", "ng", "none", false, false]);
+r = clone(); r.daily[0].splice(r.daily[0].length - 1, 0, "睡眠（h）", "瞑想");
+let hc = C.habitColumns(C.buildModel(r));
+eq("TD-43 値のない列", [hc.nums.some((c) => c.name === "睡眠（h）"), hc.habits.some((c) => c.name === "瞑想")], [true, true]);
+eq("TD-44 数値の入力", [C.parseNumInput("７９．２"), C.parseNumInput("79.2kg"), C.parseNumInput("-1"), C.parseNumInput("1000"), C.parseNumInput(" ")], [79.2, null, null, null, ""]);
 // 列の順番を入れ替えても同じ（TV-01）
 r = clone(); const swap = (a, b2) => r.daily.forEach((x) => { while (x.length <= Math.max(a, b2)) x.push(""); [x[a], x[b2]] = [x[b2], x[a]]; });
 swap(r.daily[0].indexOf("ボルダ"), r.daily[0].indexOf("お酒禁止"));
@@ -88,7 +110,7 @@ eq("TD-04c 週の境界（月曜3:59は前の週）", [C.weekStart(C.recordDay(n
 r = clone(); const iDel = r.daily.findIndex((x) => x[0] === S(2026, 11, 13)); r.daily.splice(iDel, 1);
 const mr = C.buildModel(r), m0 = C.buildModel(clone());
 eq("TD-35 今日の行を探す", [C.dailyRow(m0, T15), C.dailyRow(m0, S(2026, 11, 13)), C.dailyRow(mr, S(2026, 11, 13)), C.dailyRow(mr, T15), C.dailyRow(m0, S(2020, 1, 1))],
-  [m0.dateRows.find((x) => x[0] === T15)[1], iDel + 1, iDel, m0.dateRows.find((x) => x[0] === T15)[1] - 1, null]);
+  [m0.rowOf.get(T15), iDel + 1, iDel, m0.rowOf.get(T15) - 1, null]);
 // sw.js が保存するファイルがすべてあること（1つでも欠けると保存が丸ごと失敗する）
 const fs = require("fs"), sw = fs.readFileSync(__dirname + "/sw.js", "utf8");
 const shell = JSON.parse(sw.match(/const SHELL = (\[[^\]]*\])/)[1]).filter((f) => f !== "./");

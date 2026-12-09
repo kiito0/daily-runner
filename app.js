@@ -1,4 +1,4 @@
-/* DailyRunner Ver1：画面・読み込み・Google 接続（DR-SPEC-002 の第2章・5章） */
+/* DailyRunner Ver1 振り返り・タスク・習慣：画面・読み込み・Google 接続（DR-SPEC-002 の第2章・5章） */
 (function () {
   "use strict";
   const C = window.DRCore;
@@ -9,10 +9,13 @@
   const RANGES = ["'毎日の記録'!A1:ZZ", "'タスク'!A1:F", "'目標'!A1:G"];
   const SCOPE = "https://www.googleapis.com/auth/drive.file";
 
-  const state = { raw: null, model: null, loadedAt: null, ws: null, error: null, needReconnect: false, loading: false, page: pageFromHash(), filter: "today", sel: null, busy: false, adding: false };
-  /** 表示するページ：#review（振り返り S-D01）か #tasks（タスク S-D02） */
-  function pageFromHash() { return location.hash === "#tasks" ? "tasks" : "review"; }
-  const PAGES = ["review", "tasks"];
+  const state = { raw: null, model: null, loadedAt: null, ws: null, error: null, needReconnect: false, loading: false, page: pageFromHash(), filter: "today", sel: null, busy: false, adding: false,
+    hDay: null, hYM: null, hChip: "all", hOff: readOff(), choosing: false, hq: [], hRunning: false };
+  /** 表示するページ：#review（振り返り S-D01）、#tasks（タスク S-D02）、#habits（習慣 S-D03） */
+  function pageFromHash() { return location.hash === "#tasks" ? "tasks" : location.hash === "#habits" ? "habits" : "review"; }
+  const PAGES = ["review", "tasks", "habits"];
+  /** 続けない習慣の名前（端末に保存。1.5 の9）。続ける方ではなく続けない方を持つので、新しく足した列は「続ける」になる */
+  function readOff() { try { return JSON.parse(localStorage.getItem("dr_habit_off") || "[]"); } catch { return []; } }
 
   // ---------- 今日（テスト用に ?today=2026-11-15 で固定できる） ----------
   function today() {
@@ -136,6 +139,7 @@
     event_available: "M16.53 11.06 15.47 10l-4.88 4.88-2.12-2.12-1.06 1.06L10.59 17l5.94-5.94zM19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z",
     star: "M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
     star_border: "m22 9.24-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z",
+    close: "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
     check: "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
     add: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
     table: "M3 3v18h18V3H3zm8 16H5v-6h6v6zm0-8H5V5h6v6zm8 8h-6v-6h6v6zm0-8h-6V5h6v6z",
@@ -152,12 +156,12 @@
 
   function render() {
     if (!DEMO && !ls.get("dr_sheet")) return renderSetup();
-    const m = state.model, tasks = state.page === "tasks";
+    const m = state.model, pi = PAGES.indexOf(state.page);
     // 共通の上部（画面イメージ：🐾 DailyRunner、ページの位置、スワイプの案内）と下部のナビ
     const head = `<header class="hd"><h1>${icon("paw")}DailyRunner</h1><button class="ib" id="bRefresh" ${state.loading ? "disabled" : ""}>${icon("refresh")}${state.loading ? "読み込み中" : "最新にする"}</button></header>`
-      + `<div class="dots" aria-hidden="true"><span class="${tasks ? "" : "on"}"></span><span class="${tasks ? "on" : ""}"></span><span></span></div>`
+      + `<div class="dots" aria-hidden="true">${PAGES.map((_, i) => `<span class="${i === pi ? "on" : ""}"></span>`).join("")}</div>`
       + `<div class="hint">${icon("swap")}スワイプでページ切替</div>`;
-    const nav = `<nav class="bnav">${[["review", "振り返り", "bar_chart"], ["tasks", "タスク", "checklist"]].map(([p, t, ic]) => `<button data-page="${p}" class="${state.page === p ? "on" : ""}" aria-current="${state.page === p ? "page" : "false"}">${icon(ic)}${t}</button>`).join("")}<button disabled title="Ver2 以降">${icon("event_available")}習慣</button></nav>`;
+    const nav = `<nav class="bnav">${[["review", "振り返り", "bar_chart"], ["tasks", "タスク", "checklist"], ["habits", "習慣", "event_available"]].map(([p, t, ic]) => `<button data-page="${p}" class="${state.page === p ? "on" : ""}" aria-current="${state.page === p ? "page" : "false"}">${icon(ic)}${t}</button>`).join("")}</nav>`;
     if (!m) { // まだ一度も読み込めていない：カードの枠だけを出す
       const msg = state.needReconnect ? reconnectBanner() : state.error ? `<div class="banner">スプレッドシートを読み込めませんでした。通信を確かめて「最新にする」を押してください</div>` : "";
       $app.innerHTML = head + msg + `<div class="card skel"></div><div class="card skel"></div><div class="card skel"></div>` + nav;
@@ -175,8 +179,10 @@
     if (m.unreadable.length) { const f = m.unreadable[0], n = m.unreadable.length; banners += `<div class="banner">読めない値が ${n}件 あります。スプレッドシートで確かめてください（${esc(f.sheet)} ${f.row}行目 ${esc(f.header)}${n > 1 ? " ほか" : ""}）</div>`; }
     const foot = `<div class="foot">${state.loadedAt ? fmtLoaded(state.loadedAt) + " に読み込み" : ""}${DEMO ? "（入力例）" : ""}</div>`;
     let h = head;
-    if (tasks) {
+    if (state.page === "tasks") {
       h += banners + taskPage() + sheetLink("bOpenTasks") + foot;
+    } else if (state.page === "habits") {
+      h += habitPage(banners) + foot;
     } else {
       const v = C.weekView(m, state.ws, today());
       h += `<div class="nav"><button id="bPrev" ${v.canPrev ? "" : "disabled"}>${icon("chevron_left")}前の週</button><div class="wk">${v.header}${v.sub ? `<small>${v.sub}</small>` : ""}</div><button id="bNext" ${v.canNext ? "" : "disabled"}>次の週${icon("chevron_right")}</button></div>`;
@@ -185,7 +191,10 @@
       h += sheetLink("bOpen") + foot;
     }
     h += nav;
+    // 数値を入れている途中に書き込みや読み込みで描き直しても、入れかけの値とカーソルを残す
+    const a = document.activeElement, typing = a && a.dataset && a.dataset.num !== undefined ? { idx: a.dataset.num, v: a.value } : null;
     $app.innerHTML = h;
+    if (typing) { const i = $app.querySelector(`[data-num="${typing.idx}"]`); if (i && !i.disabled) { i.value = typing.v; i.focus(); } }
     bind();
   }
 
@@ -289,6 +298,110 @@
     }
   }
 
+  // ---------- 習慣のページ（S-D03。2026/12/06 の画面イメージ） ----------
+  function habitPage(banners) {
+    const m = state.model, t = today();
+    if (state.hDay === null || state.hDay > t) state.hDay = t;
+    if (state.hYM === null) { const c = C.ymdFromSerial(t); state.hYM = { y: c.y, m: c.m }; }
+    const d = C.habitDay(m, state.hDay, t, state.hOff);
+    if (d.day < t - 7 || (m.firstDate !== null && d.day < m.firstDate && d.day !== t)) { state.hDay = t; return habitPage(banners); } // 前の日は7日前まで
+    let h = `<div class="nav"><button id="hPrev" ${d.canPrev ? "" : "disabled"}>${icon("chevron_left")}前の日</button><div class="wk">${d.title}<small>${d.isToday ? "今日（4:00 までは前の日）" : "過去の日を直しています"}</small></div><button id="hNext" ${d.canNext ? "" : "disabled"}>次の日${icon("chevron_right")}</button></div>`;
+    h += banners;
+    if (d.row === null) h += `<div class="banner">この日の行が「毎日の記録」にありません。スプレッドシートに日付の行を足してください</div>`;
+    const off = d.row === null ? "disabled" : "";
+    const pct = d.total ? Math.round((d.ok / d.total) * 100) : 0;
+    h += `<section class="card"><div class="q"><span>${d.isToday ? "今日の記録" : "この日の記録"}</span><span>未記録 ${d.unrec}</span></div><div class="a">${d.ok}<small> / ${d.total} できた　できなかった ${d.ng}</small></div><div class="pb"><i style="width:${pct}%"></i></div></section>`;
+    if (d.nums.length) h += `<section class="card hb-list">${d.nums.map((n) => `<div class="hb-row"><div class="hb-c"><p class="hb-n">${esc(n.label)}</p><p class="hb-s">${esc(n.sub)}</p></div><input class="hb-in" type="text" inputmode="decimal" data-num="${n.idx}" aria-label="${esc(n.label)}" value="${n.value === null ? "" : n.value}" placeholder="—" ${off}><span class="hb-u">${esc(n.unit)}</span></div>`).join("")}</section>`;
+    if (d.habits.length) h += `<section class="card hb-list">${d.habits.map((x) => `<div class="hb-row"><div class="hb-c"><p class="hb-n">${esc(x.name)}</p><p class="hb-s ${x.streak > 0 ? "st" : ""}">${esc(x.sub)}</p></div>`
+      + `<button class="hb-b ${x.value === "ok" ? "ok" : ""}" data-hab="${x.idx}" data-v="✔" aria-label="${esc(x.name)} できた" aria-pressed="${x.value === "ok"}" ${off}>${icon("check")}</button>`
+      + `<button class="hb-b ${x.value === "ng" ? "ng" : ""}" data-hab="${x.idx}" data-v="✕" aria-label="${esc(x.name)} できなかった" aria-pressed="${x.value === "ng"}" ${off}>${icon("close")}</button></div>`).join("")}</section>`;
+    else h += `<div class="empty tk-empty">続ける習慣が選ばれていません。「続ける習慣を選ぶ」から選んでください</div>`;
+    h += `<button class="hb-pick" id="hPick">${icon("checklist")}続ける習慣を選ぶ（${d.total} / ${d.allHabits}）</button>`;
+    h += habitCalendar();
+    h += sheetLink("hOpen");
+    if (state.choosing) h += pickSheet();
+    return h;
+  }
+  function habitCalendar() {
+    const t = today(), cal = C.habitMonth(state.model, state.hYM.y, state.hYM.m, t, state.hOff, state.hChip);
+    if (!cal.chips.includes(state.hChip)) { state.hChip = "all"; return habitCalendar(); }
+    const chips = `<div class="chips cal-chips">${cal.chips.map((c) => `<button class="chip ${state.hChip === c ? "on" : ""}" data-chip="${esc(c)}" aria-pressed="${state.hChip === c}">${c === "all" ? "すべて" : esc(c)}</button>`).join("")}</div>`;
+    const grid = `<div class="cal">${C.DOW.map((x) => `<span class="h">${x}</span>`).join("")}${cal.cells.map((c) => c ? `<span class="d ${c.cls}${c.today ? " td" : ""}" title="${esc(c.label)}">${c.d}</span>` : "<span></span>").join("")}</div>`;
+    const leg = state.hChip === "all"
+      ? `<span><b class="hi"></b>8割以上</span><span><b class="lo"></b>1割以上</span><span><b class="none"></b>未記録・0</span>`
+      : `<span><b class="ok"></b>できた</span><span><b class="ng"></b>できなかった</span><span><b class="none"></b>未記録</span>`;
+    return `<section class="card"><div class="nav cal-nav"><button id="mPrev" ${cal.canPrev ? "" : "disabled"} aria-label="前の月">${icon("chevron_left")}</button><div class="wk">${cal.title}</div><button id="mNext" ${cal.canNext ? "" : "disabled"} aria-label="次の月">${icon("chevron_right")}</button></div>${chips}${grid}<div class="leg">${leg}</div></section>`;
+  }
+  function pickSheet() {
+    const all = C.habitColumns(state.model).habits;
+    return `<div class="sheet-bg" id="hPickClose"></div><form class="sheet" id="fPick"><h2>続ける習慣を選ぶ</h2><p class="sub" style="margin:0">選んだ習慣だけを、入力とカレンダーに出します。選ばなかった列の記録は消しません。</p>`
+      + `<div class="pick">${all.map((c) => `<label class="ck"><input type="checkbox" name="keep" value="${esc(c.name)}" ${state.hOff.includes(c.name) ? "" : "checked"}>${esc(c.name)}</label>`).join("")}</div>`
+      + `<div class="sheet-b"><button type="button" class="btn sec" id="hPickCancel">やめる</button><button type="submit" class="btn">保存</button></div></form>`;
+  }
+
+  // ---------- 毎日の記録の書き込み（✔／✕・数値） ----------
+  /** 端末の表示を先に変え、押した順に1つずつ書く。書く前にその行の記録日を読み直し、違えば書かない（2.1、MD-11） */
+  function setDaily(idx, value) {
+    const m = state.model, day = state.hDay, row = m.rowOf.get(day);
+    if (!row) return;
+    const r = state.raw.daily[row - 1];
+    while (r.length <= idx) r.push("");
+    const before = r[idx];
+    if (String(before ?? "") === String(value)) return;
+    r[idx] = value;
+    state.writeError = null; refreshModel(); render();
+    if (DEMO) return;
+    state.hq.push({ row, idx, value, before, day, dateCol: m.dateCol });
+    runQueue();
+  }
+  async function runQueue() {
+    if (state.hRunning) return;
+    state.hRunning = true;
+    const revertAll = (msg) => {
+      state.hq.slice().reverse().forEach((j) => { const r = state.raw.daily[j.row - 1]; if (r) r[j.idx] = j.before; });
+      state.hq = []; state.writeError = msg; refreshModel();
+    };
+    try {
+      while (state.hq.length) {
+        const j = state.hq[0];
+        if (!g.valid()) { state.needReconnect = true; revertAll("Google への接続が切れたため、スプレッドシートに書き込めませんでした。接続してからもう一度押してください"); break; }
+        const id = ls.get("dr_sheet");
+        try {
+          const cur = await g.api(`${id}/values/${encodeURIComponent(`'毎日の記録'!${C.colLetter(j.dateCol)}${j.row}`)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
+          if (C.parseDate(((cur.values || [[]])[0] || [])[0]) !== j.day) { revertAll("スプレッドシートの行が動いていたため、書き込みませんでした。読み込み直したので、もう一度押してください"); break; }
+          await g.api(`${id}/values/${encodeURIComponent(`'毎日の記録'!${C.colLetter(j.idx)}${j.row}`)}?valueInputOption=USER_ENTERED`, "PUT", { values: [[j.value]] });
+          state.hq.shift();
+        } catch (e) {
+          if (e.auth) state.needReconnect = true;
+          revertAll("スプレッドシートに書き込めませんでした。通信を確かめて、もう一度押してください"); break;
+        }
+      }
+    } finally { state.hRunning = false; }
+    render();
+    const err = state.writeError; await load(); if (err) { state.writeError = err; render(); }
+  }
+  function tapHabit(idx, v) {
+    const row = state.model.rowOf.get(state.hDay); if (!row) return;
+    const cur = String((state.raw.daily[row - 1] || [])[idx] ?? "").trim();
+    setDaily(idx, cur === v ? "" : v); // 押してある方をもう一度押すと消す
+  }
+  function enterNum(el) {
+    const v = C.parseNumInput(el.value);
+    if (v === null) { state.writeError = "数値で入れてください（例：79.2）"; render(); return; }
+    setDaily(+el.dataset.num, v);
+  }
+  /** 毎日の記録でその日の行（なければ前の最も近い日の行） */
+  const dailyRowOf = (day) => (state.model && !state.model.missing ? C.dailyRow(state.model, day) : null);
+  /** 毎日の記録の指定した行を開く（行がなければシートの先頭） */
+  function openDailyRow(row) {
+    if (DEMO) { state.notice = "入力例ではスプレッドシートを開けません"; render(); return; }
+    const id = ls.get("dr_sheet"), gid = ls.get("dr_gid");
+    let url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
+    if (gid !== null) url += `#gid=${gid}` + (row ? `&range=A${row}` : "");
+    state.openedSheet = true;
+    window.open(url, "_blank", "noopener");
+  }
+
   function reconnectBanner() { return `<div class="banner">Google への接続が切れました。<button id="bReconnect">接続する</button></div>`; }
 
   function taskCard(t) {
@@ -345,7 +458,7 @@
     on("bPrev", () => { state.ws -= 7; render(); });
     on("bNext", () => { state.ws += 7; render(); });
     on("bReconnect", async () => { try { await g.connect(false); state.needReconnect = false; load(); } catch { /* 閉じられた */ } });
-    on("bOpen", () => openSheet());
+    on("bOpen", () => openDailyRow(dailyRowOf(today())));
     on("bOpenTasks", () => openTaskSheet(null));
     on("bAdd", () => { state.adding = true; render(); const i = document.getElementById("iName"); if (i) i.focus(); });
     on("bAddClose", () => { state.adding = false; render(); });
@@ -358,16 +471,39 @@
     $app.querySelectorAll("[data-star]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); toggleStar(+b.dataset.star); }; });
     $app.querySelectorAll("[data-sel]").forEach((a) => { if (a.dataset.sel) a.onclick = (e) => { if (e.target.closest("a")) return; state.sel = +a.dataset.sel; render(); }; });
     $app.querySelectorAll("[data-ai]").forEach((b) => { b.onclick = () => askAI(b.dataset.ai); });
+    // 習慣のページ
+    const moveDay = (n) => { state.hDay += n; state.writeError = null; render(); };
+    on("hPrev", () => moveDay(-1));
+    on("hNext", () => moveDay(1));
+    const moveMonth = (n) => { let { y, m } = state.hYM; m += n; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } state.hYM = { y, m }; render(); };
+    on("mPrev", () => moveMonth(-1));
+    on("mNext", () => moveMonth(1));
+    on("hPick", () => { state.choosing = true; render(); });
+    on("hPickClose", () => { state.choosing = false; render(); });
+    on("hPickCancel", () => { state.choosing = false; render(); });
+    on("hOpen", () => openDailyRow(dailyRowOf(state.hDay)));
+    const fp = document.getElementById("fPick");
+    if (fp) fp.onsubmit = (e) => {
+      e.preventDefault();
+      state.hOff = [...fp.querySelectorAll("input[name=keep]")].filter((i) => !i.checked).map((i) => i.value);
+      ls.set("dr_habit_off", JSON.stringify(state.hOff)); state.choosing = false; render();
+    };
+    $app.querySelectorAll("[data-chip]").forEach((b) => { b.onclick = () => { state.hChip = b.dataset.chip; render(); }; });
+    $app.querySelectorAll("[data-hab]").forEach((b) => { b.onclick = () => tapHabit(+b.dataset.hab, b.dataset.v); });
+    $app.querySelectorAll("[data-num]").forEach((i) => {
+      i.onchange = () => enterNum(i); // 欄から離れたとき（Enter を含む）に書く
+      i.onkeydown = (e) => { if (e.key === "Enter") i.blur(); };
+    });
   }
-  /** ページを移る。URL の #review／#tasks を変え、戻るボタンでも戻れるようにする */
+  /** ページを移る。URL の #review／#tasks／#habits を変え、戻るボタンでも戻れるようにする */
   function goPage(p) {
     if (!PAGES.includes(p) || p === state.page) return;
-    location.hash = p === "tasks" ? "#tasks" : "#review";
+    location.hash = "#" + p;
   }
   window.addEventListener("hashchange", () => { const p = pageFromHash(); if (p !== state.page) { state.page = p; render(); window.scrollTo(0, 0); } });
   // 左右にスワイプしてページを移る（横の動きが縦より大きいときだけ）
   let touch = null;
-  $app.addEventListener("touchstart", (e) => { if (state.adding) { touch = null; return; } const t = e.touches[0]; touch = { x: t.clientX, y: t.clientY }; }, { passive: true });
+  $app.addEventListener("touchstart", (e) => { if (state.adding || state.choosing) { touch = null; return; } const t = e.touches[0]; touch = { x: t.clientX, y: t.clientY }; }, { passive: true });
   $app.addEventListener("touchend", (e) => {
     if (!touch) return;
     const t = e.changedTouches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y; touch = null;
@@ -381,15 +517,6 @@
     const id = ls.get("dr_sheet"), gid = ls.get("dr_gid_tasks");
     let url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
     if (gid !== null) url += `#gid=${gid}` + (row ? `&range=A${row}` : "");
-    window.open(url, "_blank", "noopener");
-  }
-  function openSheet() {
-    if (DEMO) { state.notice = "入力例ではスプレッドシートを開けません"; render(); return; }
-    const id = ls.get("dr_sheet"), gid = ls.get("dr_gid");
-    let url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
-    const row = state.model && !state.model.missing ? C.dailyRow(state.model, today()) : null;
-    if (gid !== null) url += `#gid=${gid}` + (row ? `&range=A${row}` : "");
-    state.openedSheet = true;
     window.open(url, "_blank", "noopener");
   }
 
