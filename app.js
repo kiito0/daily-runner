@@ -13,7 +13,7 @@
     hDay: null, hYM: null, hChip: "all", hOff: readOff(), choosing: false, hq: [], hRunning: false };
   /** 表示するページ：#review（振り返り S-D01）、#tasks（タスク S-D02）、#habits（習慣 S-D03） */
   function pageFromHash() { return location.hash === "#tasks" ? "tasks" : location.hash === "#habits" ? "habits" : "review"; }
-  const PAGES = ["review", "tasks", "habits"];
+  const PAGES = ["tasks", "habits", "review"]; // 左から（ナビ・スワイプ・点の順）
   /** 続けない習慣の名前（端末に保存。1.5 の9）。続ける方ではなく続けない方を持つので、新しく足した列は「続ける」になる */
   function readOff() { try { return JSON.parse(localStorage.getItem("dr_habit_off") || "[]"); } catch { return []; } }
 
@@ -144,7 +144,6 @@
     add: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
     table: "M3 3v18h18V3H3zm8 16H5v-6h6v6zm0-8H5V5h6v6zm8 8h-6v-6h6v6zm0-8h-6V5h6v6z",
     sparkle: "M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z",
-    swap: "M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z",
     open_in_new: "M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z",
     forum: "M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z",
     login: "M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5-5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8v14z",
@@ -157,11 +156,10 @@
   function render() {
     if (!DEMO && !ls.get("dr_sheet")) return renderSetup();
     const m = state.model, pi = PAGES.indexOf(state.page);
-    // 共通の上部（画面イメージ：🐾 DailyRunner、ページの位置、スワイプの案内）と下部のナビ
+    // 共通の上部（🐾 DailyRunner、ページの位置）と下部のナビ
     const head = `<header class="hd"><h1>${icon("paw")}DailyRunner</h1><button class="ib" id="bRefresh" ${state.loading ? "disabled" : ""}>${icon("refresh")}${state.loading ? "読み込み中" : "最新にする"}</button></header>`
-      + `<div class="dots" aria-hidden="true">${PAGES.map((_, i) => `<span class="${i === pi ? "on" : ""}"></span>`).join("")}</div>`
-      + `<div class="hint">${icon("swap")}スワイプでページ切替</div>`;
-    const nav = `<nav class="bnav">${[["review", "振り返り", "bar_chart"], ["tasks", "タスク", "checklist"], ["habits", "習慣", "event_available"]].map(([p, t, ic]) => `<button data-page="${p}" class="${state.page === p ? "on" : ""}" aria-current="${state.page === p ? "page" : "false"}">${icon(ic)}${t}</button>`).join("")}</nav>`;
+      + `<div class="dots" aria-hidden="true">${PAGES.map((_, i) => `<span class="${i === pi ? "on" : ""}"></span>`).join("")}</div>`;
+    const nav = `<nav class="bnav">${[["tasks", "タスク", "checklist"], ["habits", "習慣", "event_available"], ["review", "振り返り", "bar_chart"]].map(([p, t, ic]) => `<button data-page="${p}" class="${state.page === p ? "on" : ""}" aria-current="${state.page === p ? "page" : "false"}">${icon(ic)}${t}</button>`).join("")}</nav>`;
     if (!m) { // まだ一度も読み込めていない：カードの枠だけを出す
       const msg = state.needReconnect ? reconnectBanner() : state.error ? `<div class="banner">スプレッドシートを読み込めませんでした。通信を確かめて「最新にする」を押してください</div>` : "";
       $app.innerHTML = head + msg + `<div class="card skel"></div><div class="card skel"></div><div class="card skel"></div>` + nav;
