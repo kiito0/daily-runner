@@ -1,6 +1,6 @@
 {
-  "name": "Daily Runner 振り返り",
-  "short_name": "振り返り",
+  "name": "DailyRunner",
+  "short_name": "DailyRunner",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -1,4 +1,4 @@
-/* Daily Runner Ver1 振り返り：集計ロジック（DR-SPEC-002 2.0 の第3章・5.3）
+/* DailyRunner Ver1：集計ロジック（DR-SPEC-002 の第3章・5.3）
  * 画面や通信に依存しない純粋な関数だけを置く。ブラウザと Node の両方で動く。
  * 日付はすべて Sheets の通し番号（1899/12/30 を 0 とする日数）の整数で扱う。 */
 (function (root) {
@@ -139,6 +139,13 @@
     return { cols, days, rowOf, dateCol, firstDate, doneDates, remaining, todayDo, openTasks, doneTasks, taskCols, goals, unreadable };
   }
 
+  /** 毎日の記録で、その日の行番号（「スプレッドシートで開く」用）。その日の行がなければ、その日より前で最も近い日の行。どちらもなければ null */
+  function dailyRow(model, s) {
+    let best = null;
+    model.rowOf.forEach((row, d) => { if (d <= s && (best === null || d > best)) best = d; });
+    return best === null ? null : model.rowOf.get(best);
+  }
+
   /** 3.6 の確認。誤りがなければ null、あれば MD-05 の理由 */
   function goalError(g, cols) {
     if (!GOAL_TYPES.includes(g.type)) return `種類「${g.type}」はありません`;
@@ -254,14 +261,14 @@
       const m = [t.cat || "未分類"];
       if (t.state === "保留") m.push("保留");
       if (t.due !== null && t.due !== undefined) m.push(t.due === today ? "期限 今日" : t.due < today ? `期限切れ ${fmtMD(t.due)}` : `期限 ${fmtMD(t.due)}`);
-      if (t.memo) { const first = t.memo.split(/\r?\n/).find((x) => x.trim()) || ""; m.push(`備考: ${first.length > 30 ? first.slice(0, 30) + "…" : first}`); }
+      if (t.memo) { const first = t.memo.split(/\r?\n/).find((x) => x.trim()) || ""; m.push(`メモ：${first.length > 30 ? first.slice(0, 30) + "…" : first}`); }
       return m.join(" · ");
     };
     const open = model.openTasks.filter(match)
       .sort((a, b) => rank[a.state] - rank[b.state] || (a.due ?? Infinity) - (b.due ?? Infinity) || a.row - b.row)
       .map((t) => ({ row: t.row, name: t.name, cat: t.cat, memo: t.memo, due: t.due, star: t.state === "今日やる", done: false, overdue: t.due !== null && t.due < today, meta: meta(t) }));
     const done = model.doneTasks.filter((t) => t.done === today && match(t)).sort((a, b) => a.row - b.row)
-      .map((t) => ({ row: t.row, name: t.name, cat: t.cat, memo: t.memo, due: null, star: t.state === "今日やる", done: true, overdue: false, meta: `完了: ${fmtYMD(t.done).replace(/（.）/, "")}` }));
+      .map((t) => ({ row: t.row, name: t.name, cat: t.cat, memo: t.memo, due: null, star: t.state === "今日やる", done: true, overdue: false, meta: `完了 ${fmtMD(t.done)}` }));
     const cats = [];
     model.openTasks.forEach((t) => { if (t.cat && !cats.includes(t.cat)) cats.push(t.cat); });
     return { items: open.concat(done), cats, todayDo: model.todayDo, remaining: model.remaining };
@@ -370,6 +377,6 @@
     return n < 1000 ? n : null;
   }
 
-  const api = { DOW, habitColumns, keptHabits, streak, habitDay, habitMonth, parseNumInput, serialFromYMD, ymdFromSerial, dowIndex, weekStart, recordDay, parseDate, buildModel, weekView, taskList, aiPrompt, sheetDate, colLetter, newTaskRow, fmtMD, fmtYMD, round1 };
+  const api = { DOW, dailyRow, habitColumns, keptHabits, streak, habitDay, habitMonth, parseNumInput, serialFromYMD, ymdFromSerial, dowIndex, weekStart, recordDay, parseDate, buildModel, weekView, taskList, aiPrompt, sheetDate, colLetter, newTaskRow, fmtMD, fmtYMD, round1 };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.DRCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#15171a">
-<title>Daily Runner</title>
+<title>DailyRunner</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/favicon.ico" sizes="48x48">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
@@ -14,12 +14,10 @@
 :root{--bg:#15171a;--panel:#1e2125;--panel2:#262a2f;--line:#33383e;--text:#eceae6;--sub:#a9adb2;--accent:#e2b15b;--acc-bg:#2a2418;--acc-line:#6b5530;--on-acc:#1b1508;--ok:#caa24a;--ok-t:#e3c77f;--ng:#f3e6d0;--none:#3b4046;--warn:#e2b15b;--alert:#ec7a6a;--note-bg:#33280f;--note-line:#6b5530;--note-t:#f0d08e}
 *{box-sizing:border-box;margin:0}
 html,body{background:var(--bg);color:var(--text);font-family:"Noto Sans JP","Hiragino Sans",system-ui,sans-serif;font-size:14px;-webkit-tap-highlight-color:transparent}
-#app{max-width:480px;margin:0 auto;padding:env(safe-area-inset-top) 0 calc(16px + env(safe-area-inset-bottom))}
+#app{max-width:480px;margin:0 auto;padding:env(safe-area-inset-top) 0 calc(80px + env(safe-area-inset-bottom))}
 .ms{width:22px;height:22px;fill:currentColor;flex:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:disabled{opacity:.35;cursor:default}
-.top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px}
-.top h1{font-size:20px;font-weight:700}
 .ib{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:48px;min-height:48px;font-size:11px;color:var(--sub)}
 .ib .ms{color:var(--text)}
 .nav{display:flex;justify-content:space-between;align-items:center;margin:0 8px 10px}
@@ -32,7 +30,7 @@ button:disabled{opacity:.35;cursor:default}
 .a{font-size:26px;font-weight:700;margin:2px 0}.a small{font-size:13px;color:var(--sub);font-weight:400}
 .big{font-size:13px;color:var(--sub);margin:4px 0 6px}.big b{color:var(--text);font-size:20px;margin-right:8px}
 .sub{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.5}
-.done{font-size:12.5px;color:var(--ok-t);margin-top:6px}
+.goal-done{font-size:12.5px;color:var(--ok-t);margin-top:6px}
 .err{font-size:12.5px;color:var(--note-t);margin-top:4px;line-height:1.5}
 .empty{font-size:13px;color:var(--sub);margin-top:4px;line-height:1.5}
 .bars{display:flex;gap:8px;align-items:flex-end;height:70px;margin-top:10px}
@@ -49,13 +47,11 @@ button:disabled{opacity:.35;cursor:default}
 .plan .it{display:flex;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13.5px;margin-top:6px}.plan .it+.it{margin-top:0}
 .plan b{color:var(--sub);font-weight:400;white-space:nowrap}
 .foot{text-align:center;font-size:11.5px;color:var(--sub);margin:8px 0}
-.open{display:block;margin:0 16px;width:calc(100% - 32px);min-height:48px;text-align:center;font-size:13px;color:var(--accent);border:1px dashed var(--acc-line);border-radius:12px}
 .skel{height:96px;opacity:.5}
 .center{padding:48px 24px;text-align:center;line-height:1.8}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 18px;border-radius:10px;background:var(--accent);color:var(--on-acc);font-weight:700;margin:8px}
 .btn.sec{background:var(--panel2);color:var(--text);border:1px solid var(--line);font-weight:400}
 /* 共通の上部・下部（S-D01・S-D02） */
-#app{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
 .hd{display:flex;justify-content:space-between;align-items:center;padding:8px 8px 0 16px}
 .hd h1{display:flex;align-items:center;gap:6px;font-size:20px;font-weight:700}.hd h1 .ms{color:var(--accent)}
 .dots{display:flex;gap:6px;justify-content:center;margin:2px 0 6px}
