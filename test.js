@@ -97,6 +97,11 @@ r = clone(); r.daily[0].splice(r.daily[0].length - 1, 0, "睡眠（h）", "瞑�
 let hc = C.habitColumns(C.buildModel(r));
 eq("TD-43 値のない列", [hc.nums.some((c) => c.name === "睡眠（h）"), hc.habits.some((c) => c.name === "瞑想")], [true, true]);
 eq("TD-44 数値の入力", [C.parseNumInput("７９．２"), C.parseNumInput("79.2kg"), C.parseNumInput("-1"), C.parseNumInput("1000"), C.parseNumInput(" ")], [79.2, null, null, null, ""]);
+// 習慣のページ A案（2.9）：日付の帯とタイルの切り替え
+let st = C.habitStrip(mm, T15, []);
+eq("A案 日付の帯（7日前〜今日）", [st.length, st[0].s === S(2026, 11, 8), st.map((x) => x.cls).join(","), st[7].dow + st[7].d], [8, true, "lo,lo,lo,lo,none,lo,lo,lo", "日15"]);
+eq("A案 タイルの切り替え", [C.nextHabitValue(""), C.nextHabitValue("✔"), C.nextHabitValue("✕")], ["✔", "✕", ""]);
+eq("A案 合計の目標の進み具合", hd.nums.map((n) => n.progress === null ? null : Math.round(n.progress * 1000) / 1000), [null, 0.424]);
 // 列の順番を入れ替えても同じ（TV-01）
 r = clone(); const swap = (a, b2) => r.daily.forEach((x) => { while (x.length <= Math.max(a, b2)) x.push(""); [x[a], x[b2]] = [x[b2], x[a]]; });
 swap(r.daily[0].indexOf("ボルダ"), r.daily[0].indexOf("お酒禁止"));

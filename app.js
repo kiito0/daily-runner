@@ -301,34 +301,39 @@
     const m = state.model, t = today();
     if (state.hDay === null || state.hDay > t) state.hDay = t;
     if (state.hYM === null) { const c = C.ymdFromSerial(t); state.hYM = { y: c.y, m: c.m }; }
+    const strip = C.habitStrip(m, t, state.hOff);
+    if (!strip.some((x) => x.s === state.hDay)) state.hDay = t; // 前の日は7日前まで
     const d = C.habitDay(m, state.hDay, t, state.hOff);
-    if (d.day < t - 7 || (m.firstDate !== null && d.day < m.firstDate && d.day !== t)) { state.hDay = t; return habitPage(banners); } // 前の日は7日前まで
-    let h = `<div class="nav"><button id="hPrev" ${d.canPrev ? "" : "disabled"}>${icon("chevron_left")}前の日</button><div class="wk">${d.title}<small>${d.isToday ? "今日（4:00 までは前の日）" : "過去の日を直しています"}</small></div><button id="hNext" ${d.canNext ? "" : "disabled"}>次の日${icon("chevron_right")}</button></div>`;
+    // 日付の帯：7日前〜今日。下の線はその日の✔の割合（カレンダーと同じ3段階）
+    let h = `<div class="strip">${strip.map((x) => `<button class="${x.s === d.day ? "on" : ""}" data-day="${x.s}" aria-pressed="${x.s === d.day}" aria-label="${C.fmtMD(x.s)}">${x.dow}<b>${x.d}</b><u class="${x.cls}"></u></button>`).join("")}</div>`;
     h += banners;
     if (d.row === null) h += `<div class="banner">この日の行が「毎日の記録」にありません。スプレッドシートに日付の行を足してください</div>`;
     const off = d.row === null ? "disabled" : "";
-    const pct = d.total ? Math.round((d.ok / d.total) * 100) : 0;
-    h += `<section class="card"><div class="q"><span>${d.isToday ? "今日の記録" : "この日の記録"}</span><span>未記録 ${d.unrec}</span></div><div class="a">${d.ok}<small> / ${d.total} できた　できなかった ${d.ng}</small></div><div class="pb"><i style="width:${pct}%"></i></div></section>`;
-    if (d.nums.length) h += `<section class="card hb-list">${d.nums.map((n) => `<div class="hb-row"><div class="hb-c"><p class="hb-n">${esc(n.label)}</p><p class="hb-s">${esc(n.sub)}</p></div><input class="hb-in" type="text" inputmode="decimal" data-num="${n.idx}" aria-label="${esc(n.label)}" value="${n.value === null ? "" : n.value}" placeholder="—" ${off}><span class="hb-u">${esc(n.unit)}</span></div>`).join("")}</section>`;
-    if (d.habits.length) h += `<section class="card hb-list">${d.habits.map((x) => `<div class="hb-row"><div class="hb-c"><p class="hb-n">${esc(x.name)}</p><p class="hb-s ${x.streak > 0 ? "st" : ""}">${esc(x.sub)}</p></div>`
-      + `<button class="hb-b ${x.value === "ok" ? "ok" : ""}" data-hab="${x.idx}" data-v="✔" aria-label="${esc(x.name)} できた" aria-pressed="${x.value === "ok"}" ${off}>${icon("check")}</button>`
-      + `<button class="hb-b ${x.value === "ng" ? "ng" : ""}" data-hab="${x.idx}" data-v="✕" aria-label="${esc(x.name)} できなかった" aria-pressed="${x.value === "ng"}" ${off}>${icon("close")}</button></div>`).join("")}</section>`;
+    h += `<section class="hero">${ring(d.ok, d.total)}<p><em>${d.title}${d.isToday ? " 今日" : ""}</em><br>できた ${d.ok}・できなかった ${d.ng}・未記録 ${d.unrec}</p></section>`;
+    if (d.nums.length) h += `<div class="nums">${d.nums.map((n) => `<label class="num"><span class="t">${esc(n.label)}</span><span class="v"><input type="text" inputmode="decimal" data-num="${n.idx}" aria-label="${esc(n.label)}" value="${n.value === null ? "" : n.value}" placeholder="—" ${off}><small>${esc(n.unit)}</small></span><span class="s">${esc(n.sub)}</span>${n.progress === null ? "" : `<span class="bar"><i style="width:${Math.round(n.progress * 100)}%"></i></span>`}</label>`).join("")}</div>`;
+    h += `<div class="sec"><span>習慣 ${d.total}</span><button id="hPick">続ける習慣を選ぶ</button></div>`;
+    if (d.habits.length) h += `<div class="tiles">${d.habits.map((x) => `<button class="tile ${x.value || ""}" data-tile="${x.idx}" aria-label="${esc(x.name)}：${x.value === "ok" ? "できた" : x.value === "ng" ? "できなかった" : "未記録"}（押すと切り替え）" ${off}>`
+      + `<span class="c">${x.value === "ok" ? icon("check") : x.value === "ng" ? icon("close") : ""}</span><span class="n">${esc(x.name)}${x.value === "ng" ? "<small>できなかった</small>" : x.streak > 0 ? `<small>${esc(x.sub)}</small>` : ""}</span></button>`).join("")}</div>`;
     else h += `<div class="empty tk-empty">続ける習慣が選ばれていません。「続ける習慣を選ぶ」から選んでください</div>`;
-    h += `<button class="hb-pick" id="hPick">${icon("checklist")}続ける習慣を選ぶ（${d.total} / ${d.allHabits}）</button>`;
     h += habitCalendar();
     h += sheetLink("hOpen");
     if (state.choosing) h += pickSheet();
     return h;
   }
+  /** 達成のリング（できた ÷ 続ける習慣） */
+  function ring(a, b) {
+    const r = 32, c = 2 * Math.PI * r, len = b ? (c * a) / b : 0;
+    return `<span class="ring" role="img" aria-label="${b}個中${a}個できた"><svg width="76" height="76" viewBox="0 0 76 76"><circle cx="38" cy="38" r="${r}" fill="none" style="stroke:var(--none)" stroke-width="7"/>${a ? `<circle cx="38" cy="38" r="${r}" fill="none" style="stroke:var(--accent)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 38 38)"/>` : ""}</svg><b>${a}<small>/${b}</small></b></span>`;
+  }
   function habitCalendar() {
     const t = today(), cal = C.habitMonth(state.model, state.hYM.y, state.hYM.m, t, state.hOff, state.hChip);
     if (!cal.chips.includes(state.hChip)) { state.hChip = "all"; return habitCalendar(); }
-    const chips = `<div class="chips cal-chips">${cal.chips.map((c) => `<button class="chip ${state.hChip === c ? "on" : ""}" data-chip="${esc(c)}" aria-pressed="${state.hChip === c}">${c === "all" ? "すべて" : esc(c)}</button>`).join("")}</div>`;
-    const grid = `<div class="cal">${C.DOW.map((x) => `<span class="h">${x}</span>`).join("")}${cal.cells.map((c) => c ? `<span class="d ${c.cls}${c.today ? " td" : ""}" title="${esc(c.label)}">${c.d}</span>` : "<span></span>").join("")}</div>`;
+    const sel = `<select id="hChip" aria-label="カレンダーに出す習慣">${cal.chips.map((c) => `<option value="${esc(c)}" ${state.hChip === c ? "selected" : ""}>${c === "all" ? "すべて" : esc(c)}</option>`).join("")}</select>`;
+    const grid = `<div class="cal">${cal.cells.map((c) => c ? `<span class="d ${c.cls}${c.today ? " td" : ""}" title="${esc(c.label)}">${c.d}</span>` : "<span></span>").join("")}</div>`;
     const leg = state.hChip === "all"
       ? `<span><b class="hi"></b>8割以上</span><span><b class="lo"></b>1割以上</span><span><b class="none"></b>未記録・0</span>`
       : `<span><b class="ok"></b>できた</span><span><b class="ng"></b>できなかった</span><span><b class="none"></b>未記録</span>`;
-    return `<section class="card"><div class="nav cal-nav"><button id="mPrev" ${cal.canPrev ? "" : "disabled"} aria-label="前の月">${icon("chevron_left")}</button><div class="wk">${cal.title}</div><button id="mNext" ${cal.canNext ? "" : "disabled"} aria-label="次の月">${icon("chevron_right")}</button></div>${chips}${grid}<div class="leg">${leg}</div></section>`;
+    return `<section class="card heat"><div class="heat-h"><button id="mPrev" ${cal.canPrev ? "" : "disabled"} aria-label="前の月">${icon("chevron_left")}</button><b>${cal.title}</b><button id="mNext" ${cal.canNext ? "" : "disabled"} aria-label="次の月">${icon("chevron_right")}</button>${sel}</div>${grid}<div class="leg">${leg}</div></section>`;
   }
   function pickSheet() {
     const all = C.habitColumns(state.model).habits;
@@ -378,10 +383,10 @@
     render();
     const err = state.writeError; await load(); if (err) { state.writeError = err; render(); }
   }
-  function tapHabit(idx, v) {
+  /** タイルを押すと 未記録 → できた → できなかった → 未記録 と切り替える（A案） */
+  function tapTile(idx) {
     const row = state.model.rowOf.get(state.hDay); if (!row) return;
-    const cur = String((state.raw.daily[row - 1] || [])[idx] ?? "").trim();
-    setDaily(idx, cur === v ? "" : v); // 押してある方をもう一度押すと消す
+    setDaily(idx, C.nextHabitValue(String((state.raw.daily[row - 1] || [])[idx] ?? "").trim()));
   }
   function enterNum(el) {
     const v = C.parseNumInput(el.value);
@@ -470,9 +475,7 @@
     $app.querySelectorAll("[data-sel]").forEach((a) => { if (a.dataset.sel) a.onclick = (e) => { if (e.target.closest("a")) return; state.sel = +a.dataset.sel; render(); }; });
     $app.querySelectorAll("[data-ai]").forEach((b) => { b.onclick = () => askAI(b.dataset.ai); });
     // 習慣のページ
-    const moveDay = (n) => { state.hDay += n; state.writeError = null; render(); };
-    on("hPrev", () => moveDay(-1));
-    on("hNext", () => moveDay(1));
+    $app.querySelectorAll("[data-day]").forEach((b) => { b.onclick = () => { state.hDay = +b.dataset.day; state.writeError = null; render(); }; });
     const moveMonth = (n) => { let { y, m } = state.hYM; m += n; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } state.hYM = { y, m }; render(); };
     on("mPrev", () => moveMonth(-1));
     on("mNext", () => moveMonth(1));
@@ -486,8 +489,9 @@
       state.hOff = [...fp.querySelectorAll("input[name=keep]")].filter((i) => !i.checked).map((i) => i.value);
       ls.set("dr_habit_off", JSON.stringify(state.hOff)); state.choosing = false; render();
     };
-    $app.querySelectorAll("[data-chip]").forEach((b) => { b.onclick = () => { state.hChip = b.dataset.chip; render(); }; });
-    $app.querySelectorAll("[data-hab]").forEach((b) => { b.onclick = () => tapHabit(+b.dataset.hab, b.dataset.v); });
+    const hc = document.getElementById("hChip");
+    if (hc) hc.onchange = () => { state.hChip = hc.value; render(); };
+    $app.querySelectorAll("[data-tile]").forEach((b) => { b.onclick = () => tapTile(+b.dataset.tile); });
     $app.querySelectorAll("[data-num]").forEach((i) => {
       i.onchange = () => enterNum(i); // 欄から離れたとき（Enter を含む）に書く
       i.onkeydown = (e) => { if (e.key === "Enter") i.blur(); };
