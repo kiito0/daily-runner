@@ -100,6 +100,7 @@ eq("TD-44 数値の入力", [C.parseNumInput("７９．２"), C.parseNumInput("7
 // 習慣のページ A案（2.9）：日付の帯とタイルの切り替え
 let st = C.habitStrip(mm, T15, []);
 eq("A案 日付の帯（7日前〜今日）", [st.length, st[0].s === S(2026, 11, 8), st.map((x) => x.cls).join(","), st[7].dow + st[7].d], [8, true, "lo,lo,lo,lo,none,lo,lo,lo", "日15"]);
+eq("目安は続ける習慣の半分（切り上げ）", [C.habitGoal(16), C.habitGoal(5), C.habitGoal(1), hd.goal, hd41.goal], [8, 3, 1, 8, 3]);
 eq("A案 タイルの切り替え", [C.nextHabitValue(""), C.nextHabitValue("✔"), C.nextHabitValue("✕")], ["✔", "✕", ""]);
 eq("A案 合計の目標の進み具合", hd.nums.map((n) => n.progress === null ? null : Math.round(n.progress * 1000) / 1000), [null, 0.424]);
 // 列の順番を入れ替えても同じ（TV-01）

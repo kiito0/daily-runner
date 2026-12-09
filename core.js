@@ -345,7 +345,7 @@
     return {
       day, row: model.rowOf.has(day) ? model.rowOf.get(day) : null, isToday: day === today,
       title: fmtMD(day), canPrev: day > lowest, canNext: day < today,
-      nums: numRows, habits, ok, ng, unrec: habits.length - ok - ng, total: habits.length, allHabits: habitColumns(model).habits.length,
+      nums: numRows, habits, goal: habitGoal(habits.length), ok, ng, unrec: habits.length - ok - ng, total: habits.length, allHabits: habitColumns(model).habits.length,
     };
   }
   /** 月のカレンダー（月曜始まり）。chip は "all" か習慣の名前 */
@@ -358,8 +358,8 @@
       let cls, label;
       if (s > today) { cls = "f"; label = ""; }
       else if (chip === "all") {
-        const n = kept.filter((c) => r[c.name] === HABIT_OK).length, rate = kept.length ? n / kept.length : 0;
-        cls = rate >= 0.8 ? "hi" : rate >= 0.1 ? "lo" : "none"; label = `${n}/${kept.length} できた`;
+        const n = kept.filter((c) => r[c.name] === HABIT_OK).length;
+        cls = dayClass(n, kept.length); label = `${n}/${habitGoal(kept.length)} できた（目安）`;
       } else {
         const x = r[chip]; cls = x === HABIT_OK ? "ok" : x === HABIT_NG ? "ng" : "none"; label = x === HABIT_OK ? "できた" : x === HABIT_NG ? "できなかった" : "未記録";
       }
@@ -369,12 +369,17 @@
     const ym = y * 12 + m;
     return { title: `${y}年${m}月`, cells, canPrev: minYM !== null && ym > minYM.y * 12 + minYM.m, canNext: ym < t.y * 12 + t.m, chips: ["all"].concat(kept.map((c) => c.name)) };
   }
+  /** 1日の目安：続ける習慣の半分（2.9）。全部を毎日やる前提ではないため。
+   * 端数は切り上げる（5個なら3個）。切り捨てだと1個のとき目安が0になり、達成の意味がなくなるため */
+  const habitGoal = (n) => Math.ceil(n / 2);
+  /** 日の色：目安に届いた＝hi、1つ以上＝lo、0・未記録＝none */
+  const dayClass = (n, kept) => (kept && n >= habitGoal(kept) ? "hi" : n >= 1 ? "lo" : "none");
   /** 日付の帯（A案）：入れられる日（7日前〜今日）。それぞれの日の✔の割合を、カレンダーと同じ3段階で返す */
   function habitStrip(model, today, off) {
     const kept = keptHabits(model, off), lowest = model.firstDate === null ? today : Math.max(model.firstDate, today - 7), out = [];
     for (let s = Math.min(lowest, today); s <= today; s++) {
-      const r = model.days.get(s) || {}, n = kept.filter((c) => r[c.name] === HABIT_OK).length, rate = kept.length ? n / kept.length : 0;
-      out.push({ s, dow: DOW[dowIndex(s)], d: ymdFromSerial(s).d, cls: rate >= 0.8 ? "hi" : rate >= 0.1 ? "lo" : "none", rate });
+      const r = model.days.get(s) || {}, n = kept.filter((c) => r[c.name] === HABIT_OK).length;
+      out.push({ s, dow: DOW[dowIndex(s)], d: ymdFromSerial(s).d, cls: dayClass(n, kept.length) });
     }
     return out;
   }
@@ -389,6 +394,6 @@
     return n < 1000 ? n : null;
   }
 
-  const api = { DOW, dailyRow, habitColumns, keptHabits, streak, habitDay, habitMonth, habitStrip, nextHabitValue, parseNumInput, serialFromYMD, ymdFromSerial, dowIndex, weekStart, recordDay, parseDate, buildModel, weekView, taskList, aiPrompt, sheetDate, colLetter, newTaskRow, fmtMD, fmtYMD, round1 };
+  const api = { DOW, dailyRow, habitColumns, keptHabits, streak, habitGoal, habitDay, habitMonth, habitStrip, nextHabitValue, parseNumInput, serialFromYMD, ymdFromSerial, dowIndex, weekStart, recordDay, parseDate, buildModel, weekView, taskList, aiPrompt, sheetDate, colLetter, newTaskRow, fmtMD, fmtYMD, round1 };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.DRCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

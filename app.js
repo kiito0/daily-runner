@@ -309,7 +309,9 @@
     h += banners;
     if (d.row === null) h += `<div class="banner">この日の行が「毎日の記録」にありません。スプレッドシートに日付の行を足してください</div>`;
     const off = d.row === null ? "disabled" : "";
-    h += `<section class="hero">${ring(d.ok, d.total)}<p><em>${d.title}${d.isToday ? " 今日" : ""}</em><br>できた ${d.ok}・できなかった ${d.ng}・未記録 ${d.unrec}</p></section>`;
+    // 目安は続ける習慣の半分。届いたらリングは一周（それ以上は数だけ増える）
+    const left = d.goal - d.ok;
+    h += `<section class="hero">${ring(d.ok, d.goal)}<p><em>${d.title}${d.isToday ? " 今日" : ""}</em><br>${d.total === 0 ? "" : left > 0 ? `目安まで あと ${left}` : "目安に届きました"}<br><small>できなかった ${d.ng}・未記録 ${d.unrec}</small></p></section>`;
     if (d.nums.length) h += `<div class="nums">${d.nums.map((n) => `<label class="num"><span class="t">${esc(n.label)}</span><span class="v"><input type="text" inputmode="decimal" data-num="${n.idx}" aria-label="${esc(n.label)}" value="${n.value === null ? "" : n.value}" placeholder="—" ${off}><small>${esc(n.unit)}</small></span><span class="s">${esc(n.sub)}</span>${n.progress === null ? "" : `<span class="bar"><i style="width:${Math.round(n.progress * 100)}%"></i></span>`}</label>`).join("")}</div>`;
     h += `<div class="sec"><span>習慣 ${d.total}</span><button id="hPick">続ける習慣を選ぶ</button></div>`;
     if (d.habits.length) h += `<div class="tiles">${d.habits.map((x) => `<button class="tile ${x.value || ""}" data-tile="${x.idx}" aria-label="${esc(x.name)}：${x.value === "ok" ? "できた" : x.value === "ng" ? "できなかった" : "未記録"}（押すと切り替え）" ${off}>`
@@ -322,8 +324,8 @@
   }
   /** 達成のリング（できた ÷ 続ける習慣） */
   function ring(a, b) {
-    const r = 32, c = 2 * Math.PI * r, len = b ? (c * a) / b : 0;
-    return `<span class="ring" role="img" aria-label="${b}個中${a}個できた"><svg width="76" height="76" viewBox="0 0 76 76"><circle cx="38" cy="38" r="${r}" fill="none" style="stroke:var(--none)" stroke-width="7"/>${a ? `<circle cx="38" cy="38" r="${r}" fill="none" style="stroke:var(--accent)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 38 38)"/>` : ""}</svg><b>${a}<small>/${b}</small></b></span>`;
+    const r = 32, c = 2 * Math.PI * r, len = b ? (c * Math.min(a, b)) / b : 0;
+    return `<span class="ring" role="img" aria-label="目安${b}個のうち${a}個できた"><svg width="76" height="76" viewBox="0 0 76 76"><circle cx="38" cy="38" r="${r}" fill="none" style="stroke:var(--none)" stroke-width="7"/>${a ? `<circle cx="38" cy="38" r="${r}" fill="none" style="stroke:var(--accent)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 38 38)"/>` : ""}</svg><b>${a}<small>/${b}</small></b></span>`;
   }
   function habitCalendar() {
     const t = today(), cal = C.habitMonth(state.model, state.hYM.y, state.hYM.m, t, state.hOff, state.hChip);
@@ -331,7 +333,7 @@
     const sel = `<select id="hChip" aria-label="カレンダーに出す習慣">${cal.chips.map((c) => `<option value="${esc(c)}" ${state.hChip === c ? "selected" : ""}>${c === "all" ? "すべて" : esc(c)}</option>`).join("")}</select>`;
     const grid = `<div class="cal">${cal.cells.map((c) => c ? `<span class="d ${c.cls}${c.today ? " td" : ""}" title="${esc(c.label)}">${c.d}</span>` : "<span></span>").join("")}</div>`;
     const leg = state.hChip === "all"
-      ? `<span><b class="hi"></b>8割以上</span><span><b class="lo"></b>1割以上</span><span><b class="none"></b>未記録・0</span>`
+      ? `<span><b class="hi"></b>目安に届いた</span><span><b class="lo"></b>1つ以上</span><span><b class="none"></b>未記録・0</span>`
       : `<span><b class="ok"></b>できた</span><span><b class="ng"></b>できなかった</span><span><b class="none"></b>未記録</span>`;
     return `<section class="card heat"><div class="heat-h"><button id="mPrev" ${cal.canPrev ? "" : "disabled"} aria-label="前の月">${icon("chevron_left")}</button><b>${cal.title}</b><button id="mNext" ${cal.canNext ? "" : "disabled"} aria-label="次の月">${icon("chevron_right")}</button>${sel}</div>${grid}<div class="leg">${leg}</div></section>`;
   }
